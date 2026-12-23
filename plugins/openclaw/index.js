@@ -49,7 +49,7 @@ async function search(config, args, signal) {
   const results = data.results.map((r, i) => ({
     title: r.title ?? "",
     url: r.url,
-    snippet: [i === 0 && data.note && `[${data.note}]`, r.content, ...(r.passages ?? []), r.note && `[${r.note}]`].filter(Boolean).join("\n"),
+    snippet: [i === 0 && data.note && `[${data.note}]`, !r.repeated && r.content, ...(r.passages ?? []), r.note && `[${r.note}]`].filter(Boolean).join("\n"),
     ...(r.publishedDate ? { published: r.publishedDate } : {}),
   }));
   // Versions with web providers wrap this themselves; it only has to be marked.
@@ -59,7 +59,7 @@ async function search(config, args, signal) {
 
 async function read(config, args, signal) {
   const url = String(args.url ?? "");
-  const d = await call(config, "/read", { url, query: args.query, offset: args.offset, max_chars: clamp(args.maxChars, 200, 100_000, 20_000) }, signal);
+  const d = await call(config, "/read", { url, query: args.query, offset: args.offset, max_chars: args.maxChars ? clamp(args.maxChars, 200, 100_000) : undefined }, signal);
   const note = d.live_error ? `[Archived copy from ${d.archived ?? "unknown date"}; live page: ${d.live_error}]\n\n` : "";
   const doubt = d.doubt ? `[${d.doubt}]\n\n` : "";
   return {
@@ -67,6 +67,10 @@ async function read(config, args, signal) {
     text: doubt + note + d.content,
   };
 }
+
+// As text and not as JSON, which would escape every line break and quote of the page.
+const showPage = (d) => [d.title, d.url, d.nextOffset && `Continue with offset=${d.nextOffset}; the page has ${d.totalChars} characters.`, `\n${d.text}`]
+  .filter(Boolean).join("\n");
 
 const searchParameters = {
   type: "object",
@@ -108,13 +112,13 @@ export default {
   name: "miga",
   description: "Local web search and page reading, no API keys",
   register(api) {
-    const tool = (name, description, parameters, run) =>
+    const tool = (name, description, parameters, run, show = (details) => JSON.stringify(details, null, 1)) =>
       api.registerTool({
         name, label: name, description, parameters,
         catalogMode: "direct-only",     // the model sees it at once, instead of having to find it with tool_search
         execute: async (_id, args, signal) => {
           const details = await run(args, signal);
-          return { content: [{ type: "text", text: wrap(JSON.stringify(details, null, 1)) }], details };
+          return { content: [{ type: "text", text: wrap(show(details)) }], details };
         },
       });
     if (typeof api.registerWebSearchProvider === "function") {
@@ -139,6 +143,6 @@ export default {
         offset: { type: "integer", minimum: 0, description: "Continue a long page from this character." },
         maxChars: { type: "integer", minimum: 200, maximum: 100000 },
       },
-    }, (args, signal) => read(api.config, args, signal));
+    }, (args, signal) => read(api.config, args, signal), showPage);
   },
 };

@@ -49,9 +49,10 @@ class MigaProvider(WebSearchProvider):
         except ValueError as exc:
             return {"success": False, "error": str(exc)}
         note = {"note": data["note"]} if data.get("note") else {}
+        # A snippet that its passages already contain is only paid for twice.
         return {"success": True, "data": {**note, "web": [
             {"title": r.get("title") or "", "url": r["url"], "position": i,
-             "description": "\n".join(filter(None, [r.get("content"), *(r.get("passages") or []), r.get("note") and f"[{r['note']}]"]))}
+             "description": "\n".join(filter(None, [not r.get("repeated") and r.get("content"), *(r.get("passages") or []), r.get("note") and f"[{r['note']}]"]))}
             for i, r in enumerate(data["results"], 1)
         ]}}
 

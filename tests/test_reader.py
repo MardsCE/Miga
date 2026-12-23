@@ -131,6 +131,19 @@ class Reading(Base):
         self.assertIn("girasol", d["content"])
         self.assertLess(len(d["content"]), 3000)
 
+    async def test_how_much_comes_back(self):
+        text = "\n".join(f"perceptron fact {i}, told by the author himself in front of the whole room" for i in range(1000))
+        rd = self.reader(lambda q: reply(text, kind="text/plain"))
+        for query, asked, most in (("", None, 12_000), ("perceptron", None, 8000), ("", 20_000, 20_000), ("perceptron", 20_000, 20_000)):
+            d = await rd.read("https://x.test/t", query, asked)
+            self.assertTrue(0.8 * most < len(d["content"]) <= most + 10, (query, asked, len(d["content"])))
+
+    async def test_a_snippet_the_passages_repeat_is_marked(self):
+        results = [{"url": f"https://x.test/{i}", "content": c} for i, c in enumerate((
+            "The perceptron was introduced by Frank Rosenblatt in 1957", "The perceptron was introduced by Frank Rosenblatt in 1958", ""))]
+        await self.reader(lambda q: reply(PAGE.replace("</h1>", f"</h1><p>Page {q.url.path[1:]} on machines that learn.</p>"))).add_passages("who introduced the perceptron", results)
+        self.assertEqual([x.get("repeated") for x in results], [True, False, False])     # another year is news, and nothing was not said
+
     async def test_clear_failures_are_not_cached(self):
         cases = {"javascript only": (lambda: reply("<html><body><div id=root></div><script>x()</script></body></html>"), "JavaScript"),
                  "image": (lambda: reply(b"x", kind="image/png"), "unsupported content type"),

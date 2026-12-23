@@ -24,7 +24,7 @@ from h2.exceptions import H2Error
 
 from . import papers, social
 from .doubt import MENUS
-from .passages import select, split
+from .passages import best, cost, gist, repeats
 from .workers import Workers, extract
 
 # It says what it is. CONTACT (a URL or email) is optional; Wikimedia asks automated clients for one.
@@ -47,7 +47,9 @@ ARCHIVED_TTL_S = 3600
 READER = 5                  # raise it when pages are read differently, so that those kept by an older version are read again
 SPARE = 3                   # a search downloads one page ahead for every 3 it wants: the slowest one no longer decides how long it takes
 ENOUGH, LAST_CALL_S = 2 / 3, 0.5    # once this share of the pages is in, the others get as long again as these took, and at least this long
-SEARCH_CHARS = 6000        # passages added to one search, all pages together
+SEARCH_CHARS = 6000         # passages added to one search, all pages together, at most
+SEARCH_WEAK = 0.5           # the second half of it is only for those that score this share of the best one: a question with a clear answer gets a short one
+PAGE_CHARS, QUERY_CHARS = 12_000, 8000      # one read, from the top or only what matches a query
 
 # Pages with no text worth reading. They stay in the results; a search just does not spend a read on them.
 NO_TEXT = re.compile(r"(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|pinterest\.[a-z.]+|"
@@ -384,18 +386,16 @@ class Reader:
         except Exception as e:
             raise Failure(f"page could not be extracted: {type(e).__name__}") from None
 
-    async def read(self, url, query="", max_chars=12_000, offset=0, fresh=False):
+    async def read(self, url, query="", max_chars=None, offset=0, fresh=False):
         """A window of the page or, given a `query`, its most relevant passages. Raises Failure."""
         d = await self.page(url, fresh=fresh)
         text = d.pop("content")
         d["total_chars"] = len(text)
         if query.strip():
-            def pick():
-                pieces = split(text, d["title"])
-                return [t for _, t in sorted(select(query, pieces, max_chars))]
-            if chosen := await asyncio.to_thread(pick):
+            chosen, = await asyncio.to_thread(best, query, [(d["title"], text)], max_chars or QUERY_CHARS, start=True)
+            if chosen:
                 return {**d, "content": "\n\n[...]\n\n".join(chosen), "selection": "passages"}
-        end = min(len(text), offset + max_chars)
+        end = min(len(text), offset + (max_chars or PAGE_CHARS))
         return {**d, "content": text[offset:end], "selection": "window", "offset": offset,
                 "next_offset": end if end < len(text) else None}
 
@@ -431,12 +431,14 @@ class Reader:
         failed += min(len(running), pages - len(read))
 
         def pick():
-            pieces = [(r, d, p) for r, d in read for p in split(d["content"], d["title"])]
-            return [(*pieces[i][:2], text) for i, text in select(query, [p for *_, p in pieces], budget)]
-        for r, d, text in await asyncio.to_thread(pick) if read else ():
-            r.setdefault("passages", []).append(text)
-            if d.get("doubt"):
-                r["note"] = d["doubt"]
+            pages = [(d["title"], d["content"]) for _, d in read]
+            for (r, d), texts in zip(read, best(query, pages, budget, weak=SEARCH_WEAK, measure=cost)):
+                if texts:
+                    r["passages"] = texts
+                    r["repeated"] = repeats(gist(r.get("content") or ""), gist("\n".join(texts)))      # the snippet adds nothing to them
+                    if d.get("doubt"):
+                        r["note"] = d["doubt"]
+        await asyncio.to_thread(pick)
         return {"read": len(read), "failed": failed, "seconds": round(time.monotonic() - t0, 2)}
 
     def _readable(self, results):

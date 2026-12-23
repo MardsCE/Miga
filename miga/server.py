@@ -216,9 +216,10 @@ def show_results(d):
         rows.append(f"{i}. {r.get('title') or '(untitled)'}\n   {r['url']}")
         if r.get("publishedDate"):
             rows.append(f"   Published: {r['publishedDate'][:10]}")
-        if r.get("content"):
+        if r.get("content") and not r.get("repeated"):
             rows.append(f"   {r['content']}")
-        rows += [f"   From the page:\n{t}" for t in r.get("passages", [])]
+        if r.get("passages"):
+            rows.append("   From the page:\n" + "\n[...]\n".join(r["passages"]))
         if r.get("note"):
             rows.append(f"   [{r['note']}]")
     note = f" {d['note']}" if d.get("note") else ""
