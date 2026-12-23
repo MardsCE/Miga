@@ -11,7 +11,7 @@ import trafilatura
 from lxml import etree, html
 from pypdf import PdfReader
 
-from . import doubt
+from . import doubt, forum
 
 MAX_TEXT = 500_000
 MAX_PDF_PAGES = 200
@@ -105,6 +105,8 @@ def _html(body, url):
     _keep_data_tables(tree)
     # extract, not bare_extraction: the latter returns empty text when asked for Markdown.
     text = trafilatura.extract(tree, url=url, output_format="markdown", include_tables=True, include_comments=False) or ""
+    if forum.is_forum(url, body):
+        text = forum.add_messages(text, _load(body), url)
     if len(text) < 250:
         # Home pages, listings and product sheets are not "articles": their raw text beats nothing.
         tree = _load(body)

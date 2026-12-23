@@ -14,12 +14,19 @@ This service sits in front of it and adds:
   | other error | 1 min | 15 min |
   | block (CAPTCHA, 403, 429) | 3 min | 1 h |
 
-  Rests survive a restart. If the first round brings nothing, a second one tries the remaining engines.
+  Rests survive a restart. If the first round brings nothing, or nothing to do with the query, a second one tries the remaining engines.
 - **A cache** (SQLite, 24 h; `CACHE_HOURS`). Empty answers are not stored. Identical queries at the same moment go out once.
 - **503 with the reason when the engines failed.** "They blocked us" is not "there is nothing about this"; the latter is
   still a 200 with no results.
 - **400 for an engine that does not exist.** SearXNG silently queries all of them instead.
-- **`coverage`** in `/health`: how much of the query shows up in the results. Near 0 means junk that looks like success.
+- **Results that have nothing to do with the query are left out** (`related.py`): those that share no word with it in their title,
+  snippet or address. `left_out` says how many. When even the closest result has less than 35% of the query's words, `note` warns that
+  they may be about something else, and nothing is hidden: the engine may have corrected a spelling.
+- **`coverage`** in `/health`: the same measure for each engine. Near 0 means junk that looks like success.
+
+Why it matters: asked in Chinese or Vietnamese, Yandex often answers with anything, porn included. In 31 such searches of ours, 42% of
+the results shared nothing with the query; in English, 3%. On 107 searches in English whose answer was known, none of the 124 results it
+would leave out had it. What it cannot catch: a result that shares one common word and nothing else.
 
 ### Why these four engines
 Probe of 22 Dec 2026, 15 SimpleQA Verified questions, from one home connection:
@@ -65,7 +72,22 @@ that it is a preview for subscribers, the text is returned with a warning (`doub
 
 On 522 real pages that were not used to write the rules, it refused or doubted 36. One of those was a good article (fixed since), and
 about three bad pages still got through. [evals/trust.py](../evals/trust.py) compares this with other tools.
-Not solved: replies in some forums are lost when a page is cleaned.
+
+### Forums
+The library that cleans pages looks for one article, so in a thread it often kept the first message and dropped the replies. In pages that
+show signs of being a forum (`forum.py`), the messages are found by their number and arrive one by one with their author. Text that
+arrived before and is not in them is kept.
+
+Measured on [WCXB](https://github.com/Murrough-Foley/web-content-extraction-benchmark), 2,008 real pages with their text marked by hand. The
+rule was written looking only at the first group; the last detail, keeping the earlier text, was added after seeing both:
+
+| | text that arrives, before → now | of what arrives, how much belongs |
+|---|---|---|
+| 113 forum pages (development) | 74.5% → 85.5% | 78.1% → 74.5% |
+| 51 forum pages (check) | 75.0% → 94.1% | 84.8% → 82.3% |
+| 1,844 other pages | no change | no change |
+
+Only the page asked for is read, not the rest of a long thread, and StackOverflow and some large forums refuse programs.
 
 ### Reddit and X
 **Reddit is switched off.** It closed its public RSS feeds in November 2026, its normal pages turn programs away, and its `robots.txt`
@@ -102,7 +124,7 @@ them.
 ## HTTP API
 | | |
 |---|---|
-| `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads the first N pages, 10 at most, and adds `passages` to each result) |
+| `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads the first N pages, 10 at most, and adds `passages` to each result). `note` is what the agent should know about the results as a whole |
 | `GET /read?url=` | `doubt` says when the page may not be complete. Optional: `query`, `max_chars` (12000), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
 | `POST /read` | `{"urls": [...]}`, up to 10 at once |
 | `/mcp` | Tools `web_search` and `web_read` (streamable HTTP) |

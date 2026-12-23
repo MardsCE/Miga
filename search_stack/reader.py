@@ -45,7 +45,7 @@ DOWNLOAD_S, EXTRACT_S = 10.0, 10.0
 MAX_HTML, MAX_PDF = 3_000_000, 25_000_000
 PER_SITE = 2
 ARCHIVED_TTL_S = 3600
-READER = 2                  # raise it when pages are read differently, so that those kept by an older version are read again
+READER = 3                  # raise it when pages are read differently, so that those kept by an older version are read again
 SEARCH_CHARS = 6000        # passages added to one search, all pages together
 
 # Pages with no text worth reading. They stay in the results; a search just does not spend a read on them.

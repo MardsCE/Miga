@@ -50,7 +50,7 @@ found"...; 3 incomplete; 23 good ones), read by each tool over MCP on 22 Decembe
 
 | | Not the page, handed over as if it were (of 25) | Incomplete, unannounced (of 3) | Good page, facts lost (of 23) | Good page, refused or doubted (of 23) |
 |---|---|---|---|---|
-| **search-stack** | 0 | 0 | 1 | 0 |
+| **search-stack** | 0 | 0 | 0 | 0 |
 | [wigolo](https://github.com/KnockOutEZ/wigolo) 0.4.0 | 1 | 1 | 7 | 4 |
 | [TinySearch](https://github.com/TinySuiteHQ/TinySearch) 0.7.6 | 21 | 3 | 1 | 0 |
 
@@ -67,6 +67,7 @@ How it was measured, what biases it has and how to repeat it: [evals/README.md](
   `ARCHIVE=1` to look for blocked pages in the Internet Archive.
 - **It says when something is wrong.** A bot check, a login, a "page not found" or an empty app served as if it were the page
   comes back as an error, and a page that arrives incomplete says so. [How](docs/how-it-works.md#is-it-really-the-page)
+  Results that have nothing to do with the query are left out, or come with a warning.
 - **It is not anonymous:** search engines and sites see your IP address, like with a browser. Searches stay on your disk for
   24 h.
 - **It scrapes search engines.** They can change their pages or block you, and it may go against their terms of use: check

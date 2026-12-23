@@ -24,7 +24,7 @@ from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.routing import Mount, Route
 
 from .reader import Failure, NotAllowed, Reader
-from .search import CACHE_HOURS, BadRequest, Cache, Scheduler, Search, loaded_engines, outage, selected_engines
+from .search import CACHE_HOURS, BadRequest, Cache, Scheduler, Search, loaded_engines, outage, selected_engines, warnings
 
 HOST = os.environ.get("LISTEN", "127.0.0.1")       # the container sets 0.0.0.0; compose decides what is published
 PORT = 8890
@@ -77,6 +77,8 @@ class Service:
             d["results"] = d["results"][:limit]
         if pages and d["results"]:
             d["pages"] = await self.reader.add_passages(d["query"], d["results"], pages)
+        if note := warnings(d):
+            d["note"] = note
         return d
 
     # ── HTTP ──
@@ -198,11 +200,7 @@ def show_results(d):
         rows += [f"   From the page:\n{t}" for t in r.get("passages", [])]
         if r.get("note"):
             rows.append(f"   [{r['note']}]")
-    note = ""
-    if len(engines := {e for r in d["results"] for e in r.get("engines", [])}) == 1:
-        note = f" Only one search engine answered ({engines.pop()}), so there may be more to find."
-    if (p := d.get("pages")) and not p["read"]:
-        note += " None of the pages could be read, so these are search snippets only."
+    note = f" {d['note']}" if d.get("note") else ""
     return f"{len(d['results'])} results.{note}\n" + untrusted("\n".join(rows))
 
 

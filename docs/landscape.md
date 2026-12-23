@@ -40,7 +40,7 @@ In Hermes that "success" also keeps its own fallback from starting. It is the pr
 - It paces each engine separately, tens of seconds for the ones that block early.
 - It checks that what arrived is the page that was asked for, and there is a test of how often each tool gets that wrong:
   [evals/README.md](../evals/README.md).
-- It is small: about 1,300 lines of Python, readable in an afternoon.
+- It is small: about 1,400 lines of Python, readable in an afternoon.
 
 Clear errors, protection against internal addresses, PDF reading and passage selection are common by now; they are not
 what sets it apart.

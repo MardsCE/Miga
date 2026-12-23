@@ -48,7 +48,8 @@ class SearchStackProvider(WebSearchProvider):
             data = _call("GET", "/search", 60, params={"q": query, "limit": max(1, min(int(limit), 50)), "passages": pages})
         except ValueError as exc:
             return {"success": False, "error": str(exc)}
-        return {"success": True, "data": {"web": [
+        note = {"note": data["note"]} if data.get("note") else {}
+        return {"success": True, "data": {**note, "web": [
             {"title": r.get("title") or "", "url": r["url"], "position": i,
              "description": "\n".join(filter(None, [r.get("content"), *(r.get("passages") or []), r.get("note") and f"[{r['note']}]"]))}
             for i, r in enumerate(data["results"], 1)

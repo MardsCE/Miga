@@ -45,10 +45,11 @@ async function search(config, args, signal) {
     time_range: args.freshness,
     passages: args.readPages === false ? undefined : 6,
   }, signal);
-  const results = data.results.map((r) => ({
+  // A warning about the whole answer goes in the first result: OpenClaw drops any field it does not know.
+  const results = data.results.map((r, i) => ({
     title: r.title ?? "",
     url: r.url,
-    snippet: [r.content, ...(r.passages ?? []), r.note && `[${r.note}]`].filter(Boolean).join("\n"),
+    snippet: [i === 0 && data.note && `[${data.note}]`, r.content, ...(r.passages ?? []), r.note && `[${r.note}]`].filter(Boolean).join("\n"),
     ...(r.publishedDate ? { published: r.publishedDate } : {}),
   }));
   // Versions with web providers wrap this themselves; it only has to be marked.

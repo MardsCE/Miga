@@ -37,7 +37,7 @@ class SearchTest(unittest.TestCase):
     def test_pace_per_engine(self):
         x = self.make(fine)
         for i in range(3):
-            x.search({"q": f"q{i}"})
+            x.search({"q": "abc"[i]})
         self.assertEqual(self.calls, [["a", "b"], ["a"], ["a"]])
         self.assertEqual(self.clock.t, 1002)       # waited for "a" twice, 1 s each
 
@@ -80,7 +80,7 @@ class SearchTest(unittest.TestCase):
                 self.assertEqual(b.free_at, self.clock.t + longest)
                 self.assertTrue(x.health()["ok"])      # "a" still serves
 
-    def fail(self, scheduler, clock, times, everyone=False):
+    def let_fail(self, scheduler, clock, times, everyone=False):
         for _ in range(times):
             used, _ = scheduler.take(["a", "b"])
             scheduler.record(used, [] if everyone else [{"url": "u", "engines": ["a"]}],
@@ -91,13 +91,13 @@ class SearchTest(unittest.TestCase):
         t = [0.0]
         for everyone, longest in ((True, 60), (False, 3600)):
             sch = s.Scheduler({"a": 1, "b": 1}, clock=lambda: t[0])
-            self.fail(sch, t, 12, everyone)
+            self.let_fail(sch, t, 12, everyone)
             self.assertEqual(sch.engines["b"].free_at, t[0] - 4000 + longest)
 
     def test_a_block_slows_the_engine_down_and_success_speeds_it_up_again(self):
         t, store = [0.0], self.cache("cooldowns", 7200)
         sch = s.Scheduler({"a": 1, "b": 2}, clock=lambda: t[0], store=store)
-        self.fail(sch, t, 3)                                      # the first failure may be a hiccup
+        self.let_fail(sch, t, 3)                                      # the first failure may be a hiccup
         self.assertEqual(sch.engines["b"].slowdown, 4)
         self.assertEqual(s.Scheduler({"b": 2}, store=store).engines["b"].slowdown, 4)
         sch.take(["b"])
@@ -181,12 +181,28 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(x.in_flight, {})
 
-    def test_coverage_exposes_junk(self):
-        q = "Who received the IEEE Frank Rosenblatt Award"
-        junk = [{"title": "RECEIVED definition", "content": "past tense of receive"}]
-        good = [{"title": "IEEE Frank Rosenblatt Award", "content": "received by"}]
-        self.assertLess(s.coverage(q, junk), 0.3)
-        self.assertEqual(s.coverage(q, good), 1.0)
+    def junk(self, *good, engine="a"):
+        """Engine "a" answers with something else; "b", with what was asked."""
+        other = [{"url": "http://j", "title": "Best fishing videos", "content": "carp and pike", "engines": [engine]}]
+        return {"results": other + list(good), "unresponsive_engines": []}
+
+    def test_a_result_that_shares_nothing_with_the_query_is_left_out(self):
+        d = self.make(lambda e: self.junk(*results("a"))).search({"q": "Rosenblatt award 2010"})
+        self.assertEqual(([r["title"] for r in d["results"]], d["left_out"]), (["rosenblatt award"], 1))
+        self.assertNotIn("may not be about", s.warnings(d))
+
+    def test_if_nothing_is_about_the_query_the_other_engines_are_asked(self):
+        x = self.make(lambda e: fine(e) if "b" in e else self.junk())
+        self.scheduler.engines["b"].free_at = self.clock.t + 5
+        d = x.search({"q": "Rosenblatt award 2010"})
+        self.assertEqual(self.calls, [["a"], ["b"]])
+        self.assertEqual([r["title"] for r in d["results"]], ["rosenblatt award"])
+
+    def test_if_they_do_no_better_the_agent_is_warned_and_nothing_is_hidden(self):
+        x = self.make(lambda e: self.junk(engine=e[0]))
+        d = x.search({"q": "Rosenblatt award 2010"})
+        self.assertEqual(len(d["results"]), 1)
+        self.assertRegex(s.warnings(d), "may not be about your query: the closest one has only 0%")
 
 
 if __name__ == "__main__":

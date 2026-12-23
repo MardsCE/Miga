@@ -5,13 +5,14 @@ query only uses the engines whose turn it is, and an engine that blocks us rests
 """
 import json
 import os
-import re
 import sqlite3
 import threading
 import time
 import urllib.parse
 import urllib.request
 from collections import deque
+
+from . import related
 
 SEARXNG_URL = os.environ.get("SEARXNG_URL", "http://searxng:8080")
 CACHE_HOURS = float(os.environ.get("CACHE_HOURS", 24))
@@ -114,7 +115,7 @@ class Scheduler:
                 if own:
                     e.served += 1
                     e.last_ok = time.time()
-                e.coverage.append(coverage(query, own))
+                e.coverage.append(related.closest(query, own))
 
     def status(self):
         with self.lock:
@@ -129,14 +130,6 @@ class Scheduler:
                     "coverage": round(sum(e.coverage) / len(e.coverage), 2) if e.coverage else None,
                 } for e in self.engines.values()
             }
-
-
-def coverage(query, results):
-    """Share of the query's longer words found in its best result."""
-    words = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 3}
-    if not words or not results:
-        return 0.0
-    return max(sum(w in f"{r.get('title')} {r.get('content')}".lower() for w in words) / len(words) for r in results)
 
 
 class Cache:
@@ -219,8 +212,8 @@ class Search:
 
     def _run(self, q, names, extra, key):
         failed, pending = {}, names
-        d = {"query": q, "results": []}
-        # If the engines whose turn it was fail or find nothing, a second round asks the rest.
+        d = {"query": q, "results": [], "closest": 0.0}
+        # If the engines whose turn it was fail, or find nothing to do with the query, a second round asks the rest.
         for _ in range(2):
             if not pending:
                 break
@@ -231,19 +224,27 @@ class Search:
             if wait > 0:
                 self.sleep(wait)
             try:
-                d = self.query(q, used, extra)
-                bad = {n: why for n, why in d.get("unresponsive_engines", []) if n in used}
-                self.scheduler.record(used, d["results"], bad, q)
+                found = self.query(q, used, extra)
+                bad = {n: why for n, why in found.get("unresponsive_engines", []) if n in used}
+                self.scheduler.record(used, found["results"], bad, q)
+                closest = related.closest(q, found["results"])
+                if not d["results"] or closest > d["closest"]:
+                    d = {**found, "closest": round(closest, 2)}
             except (OSError, ValueError) as e:      # SearXNG itself is down: not the engines' fault
                 bad = {n: f"searxng: {e!r}"[:120] for n in used}
             failed.update(bad)
-            if d["results"]:
+            if d["results"] and d["closest"] >= related.ASK_OTHERS:
                 break
             pending = [n for n in pending if n not in used]
         d["unresponsive_engines"] = [[n, why] for n, why in failed.items()]
+        # What shares nothing with the query is left out. If that is everything, it stays, with a warning: the engine may have
+        # corrected the spelling.
+        wanted = related.terms(q)
+        if kept := [r for r in d["results"] if related.share(wanted, r) > 0]:
+            d["left_out"], d["results"] = len(d["results"]) - len(kept), kept
         self.recent.append(bool(d["results"]))
         if d["results"]:
-            self.cache.put(key, d, ttl=3600 if extra.get("time_range") == "day" else None)
+            self.cache.put(key, d, ttl=600 if d["closest"] < related.ASK_OTHERS else 3600 if extra.get("time_range") == "day" else None)
         return d
 
     def health(self):
@@ -257,6 +258,21 @@ def outage(d):
     if d["results"] or not d["unresponsive_engines"]:
         return None
     return ", ".join(f"{n} ({why})" for n, why in d["unresponsive_engines"])
+
+
+def warnings(d):
+    """What whoever uses these results should know about them."""
+    if not d["results"]:
+        return ""
+    notes = []
+    if d.get("closest", 1) < related.DOUBTFUL:
+        notes.append(f"These results may not be about your query: the closest one has only {d['closest']:.0%} of its words. "
+                     "Check them before using them, or search with other words.")
+    if len(engines := {e for r in d["results"] for e in r.get("engines", [])}) == 1:
+        notes.append(f"Only one search engine answered ({engines.pop()}), so there may be more to find.")
+    if (p := d.get("pages")) and not p["read"]:
+        notes.append("None of the pages could be read, so these are search snippets only.")
+    return " ".join(notes)
 
 
 def selected_engines():

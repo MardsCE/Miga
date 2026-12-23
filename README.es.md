@@ -51,7 +51,7 @@ sesión, «no encontrada»...; 3 incompletas; 23 buenas), leídas con cada herra
 
 | | No es la página y la entrega como si lo fuera (de 25) | Incompleta y no avisa (de 3) | Buena, con datos perdidos (de 23) | Buena, rechazada o puesta en duda (de 23) |
 |---|---|---|---|---|
-| **search-stack** | 0 | 0 | 1 | 0 |
+| **search-stack** | 0 | 0 | 0 | 0 |
 | [wigolo](https://github.com/KnockOutEZ/wigolo) 0.4.0 | 1 | 1 | 7 | 4 |
 | [TinySearch](https://github.com/TinySuiteHQ/TinySearch) 0.7.6 | 21 | 3 | 1 | 0 |
 
@@ -68,7 +68,8 @@ Cómo se midió, qué sesgos tiene y cómo repetirlo: [evals/README.md](evals/RE
   las páginas bloqueadas en el Internet Archive.
 - **Avisa cuando algo va mal.** Una verificación de robots, un inicio de sesión, un «página no encontrada» o una aplicación vacía
   que llegan como si fueran la página se devuelven como error, y una página incompleta lo dice.
-  [Cómo](docs/how-it-works.md#is-it-really-the-page) (en inglés)
+  [Cómo](docs/how-it-works.md#is-it-really-the-page) (en inglés). Los resultados que no tienen nada que ver con la consulta se
+  apartan, o llegan con un aviso.
 - **No es anónimo:** los buscadores y los sitios ven tu dirección IP, igual que con un navegador. Las búsquedas quedan 24 h
   en tu disco.
 - **Lee las páginas de resultados de buscadores ajenos.** Pueden cambiarlas o bloquearte, y puede ir contra sus términos de

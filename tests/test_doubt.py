@@ -17,14 +17,13 @@ class Doubt(unittest.TestCase):
                 continue
             with self.subTest(name):
                 try:
-                    d = extract(c.body, c.type, "http://harbourpost.example/page")
+                    d = extract(c.body, c.type, f"http://{name}.harbourpost.example/")
                 except ValueError as e:
                     self.assertEqual(c.kind, "bad", e)
                     continue
                 self.assertEqual(bool(d["doubt"] or d["truncated"]), c.kind != "good", d["doubt"])
-                if name != "forum":     # replies in a forum are still lost; see docs/how-it-works.md
-                    text = " ".join(d["text"].replace("*", "").split())
-                    self.assertEqual([f for f in c.facts if f not in text], [])
+                text = " ".join(d["text"].replace("*", "").split())
+                self.assertEqual([f for f in c.facts if f not in text], [])
                 self.assertEqual([x for x in c.never if x in d["text"]], [])
 
 
