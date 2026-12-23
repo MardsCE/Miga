@@ -5,6 +5,7 @@ own phrases are taken out."""
 import re
 from collections import Counter
 
+MENUS = "Only menus or labels arrived. The content of this page probably needs JavaScript, which is not run here."
 LONGEST = 2500          # characters; these pages are short, so anything longer is taken at its word
 LEFT = 90               # characters of real sentences that make it a page after all
 

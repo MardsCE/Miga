@@ -47,7 +47,7 @@ for an API key. Wikipedia and Wikidata require a public contact address that Wik
 Your network may differ: `evals/probe.py` repeats this test, and `MIGA_ENGINES` in `.env` picks the engines. The SearXNG image is
 pinned by digest; after updating it, run the probe again.
 
-## Reading (`miga/reader.py`, `extract.py`, `papers.py`, `passages.py`)
+## Reading (`miga/reader.py`, `workers.py`, `extract.py`, `papers.py`, `passages.py`)
 1. **Download** over HTTP/2 with an honest User-Agent. Of 352 pages from real searches, 127 answered 403 over HTTP/1.1 and
    61 of those opened with HTTP/2. Most of the rest are Cloudflare challenges, which it does not try to get around.
 2. **Extract**: HTML to Markdown with trafilatura, PDF with pypdf, and arXiv's web versions with [our own code](#papers), in separate
@@ -62,6 +62,9 @@ pinned by digest; after updating it, run the probe again.
 A search that reads pages wants 6 of the first results and downloads 8 at once, so that one that fails or is slow already has a substitute. With
 4 of them in, the rest get as long again as those took (half a second at least), and 5 seconds is the limit for all. What is missing by then is
 left out. It skips video and social sites, and for 6 hours any site that refused twice. Pages are cached for up to 6 h (`fresh` skips the cache).
+
+The processes that parse pages are most of what the service weighs. When nobody has read anything for a minute they are closed, and they open again
+while the engines answer or the page downloads, so the wait is not noticed.
 
 It does not consult `robots.txt`: it opens single pages that somebody asked for, it does not crawl.
 

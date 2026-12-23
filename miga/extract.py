@@ -1,9 +1,7 @@
 """Bytes to clean text. Runs in worker processes, because it parses content nobody has vetted."""
-import ctypes
 import io
 import json
 import re
-import resource
 import warnings
 
 warnings.filterwarnings("ignore", message="SOCKS support in urllib3")       # trafilatura can download pages too; here it never does
@@ -12,15 +10,15 @@ from lxml import etree, html
 from pypdf import PdfReader
 
 from . import doubt, forum, papers
+from .doubt import MENUS
+from .workers import give_back
 
 MAX_TEXT = 500_000
 MAX_PDF_PAGES = 200
-WORKER_MEMORY = 1536 << 20
 
 # With this much code and hardly any text, the content was meant to arrive later.
 APP_CODE = 20_000       # characters of inline scripts
 APP_FILES = 5           # script files
-MENUS = "Only menus or labels arrived. The content of this page probably needs JavaScript, which is not run here."
 PREVIEW = "The site only shows part of this page without an account or a subscription."
 
 # Tables that lay out or navigate instead of holding data.
@@ -33,23 +31,13 @@ NOT_TEXT = ("script", "style", "noscript")
 MOSTLY_HIDDEN = 0.2     # above this share, it is a page that JavaScript reveals, not a trick
 INVISIBLE = re.compile("[\U000e0000-\U000e007f\u202a-\u202e\u2066-\u2069]")     # Unicode tags and direction overrides
 
-try:
-    TRIM = ctypes.CDLL("libc.so.6").malloc_trim
-except (OSError, AttributeError):       # not glibc
-    TRIM = None
-
-
-def limit_memory():
-    resource.setrlimit(resource.RLIMIT_AS, (WORKER_MEMORY, WORKER_MEMORY))
-
 
 def extract(body, content_type, url):
     """{title, text, type, truncated, doubt}. Raises ValueError when there is no text to extract, or it is not the page's."""
     try:
         return _extract(body, content_type, url)
     finally:
-        if TRIM:
-            TRIM(0)     # gives the memory of a large page back: 64 MB per process instead of 113 after 40 pages
+        give_back()     # 64 MB per process instead of 113 after 40 pages
 
 
 def _extract(body, content_type, url):

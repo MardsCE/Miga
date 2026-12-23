@@ -76,7 +76,9 @@ class Service:
 
     async def search(self, params):
         limit, pages = integer(params, "limit", 0, 0, 50), integer(params, "passages", 0, 0, 10)
-        d = await asyncio.get_running_loop().run_in_executor(self.pool, self.engine.search, params)
+        # While the engines answer there is time to open a process for the pages.
+        with self.reader.workers.expecting() if pages else contextlib.nullcontext():
+            d = await asyncio.get_running_loop().run_in_executor(self.pool, self.engine.search, params)
         if limit:
             d["results"] = d["results"][:limit]
         if pages and d["results"]:

@@ -7,7 +7,6 @@ import asyncio
 import functools
 import ipaddress
 import math
-import multiprocessing
 import os
 import re
 import socket
@@ -15,7 +14,6 @@ import time
 import weakref
 import zlib
 from collections import Counter
-from concurrent.futures import BrokenExecutor, ProcessPoolExecutor
 from http import HTTPStatus
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
@@ -25,8 +23,9 @@ import httpx
 from h2.exceptions import H2Error
 
 from . import papers, social
-from .extract import MENUS, extract, limit_memory
+from .doubt import MENUS
 from .passages import select, split
+from .workers import Workers, extract
 
 # It says what it is. CONTACT (a URL or email) is optional; Wikimedia asks automated clients for one.
 CONTACT = os.environ.get("CONTACT", "").strip()
@@ -171,53 +170,7 @@ def decoder(encoding):
     raise Failure(f"unsupported content encoding {encoding[:40]!r}")
 
 
-# ── Workers ───────────────────────────────────────────────────────────────────
-
-class Workers:
-    """One single-process pool per slot. The clock starts when a page gets its slot, and a page that hangs, or that
-    nobody is waiting for any more, takes down only its own process."""
-
-    def __init__(self, n):
-        self.pools, self.free = [None] * n, asyncio.Queue()
-        for i in range(n):
-            self.free.put_nowait(i)
-        self.context = multiprocessing.get_context("forkserver")
-        self.context.set_forkserver_preload(["miga.extract"])      # new processes start with the parsers loaded
-
-    async def run(self, fn, *args, timeout):
-        slot = await self.free.get()
-        healthy = False
-        try:
-            if self.pools[slot] is None:
-                # A huge document leaves its process bloated for good; replacing it gives the memory back.
-                self.pools[slot] = ProcessPoolExecutor(1, self.context, limit_memory, max_tasks_per_child=40)
-            call = asyncio.get_running_loop().run_in_executor(self.pools[slot], functools.partial(fn, *args))
-            try:
-                result = await asyncio.wait_for(call, timeout)
-            except (TimeoutError, BrokenExecutor):
-                raise
-            except Exception:
-                healthy = True          # the document is bad, not the process
-                raise
-            healthy = True
-            return result
-        finally:
-            if not healthy and (pool := self.pools[slot]):
-                answers = pool._result_queue        # gone once it is told to stop
-                pool.terminate_workers()
-                if answers:         # killed halfway through an answer, the thread that reads it would wait for the rest forever
-                    answers._writer.close()
-                self.pools[slot] = None
-            self.free.put_nowait(slot)
-
-    async def warm(self):
-        """Starts every process ahead of time; otherwise the first search after a start would miss pages."""
-        await asyncio.gather(*(self.run(abs, 0, timeout=60) for _ in self.pools), return_exceptions=True)
-
-    def close(self):
-        for p in filter(None, self.pools):
-            p.shutdown(wait=False, cancel_futures=True)
-
+# ── Turns ─────────────────────────────────────────────────────────────────────
 
 class Turns:
     """Spaces out the requests to a site that blocks whoever goes faster. Kept in the cache, so a restart does not forget."""
@@ -378,8 +331,9 @@ class Reader:
         site = self.sites.setdefault(urlsplit(url).hostname, asyncio.Semaphore(PER_SITE))
         async with site:
             try:
-                async with asyncio.timeout(DOWNLOAD_S):
-                    body, kind, final, cut = await self._download(url)
+                with self.workers.expecting():
+                    async with asyncio.timeout(DOWNLOAD_S):
+                        body, kind, final, cut = await self._download(url)
             except TimeoutError:
                 raise Failure(f"timed out after {DOWNLOAD_S:.0f} s", archivable=True) from None
             except httpx.TooManyRedirects:

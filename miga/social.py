@@ -11,8 +11,6 @@ from datetime import UTC, datetime
 from typing import NamedTuple
 from urllib.parse import quote, unquote, urlsplit
 
-from lxml import etree, html
-
 ID = r"[A-Za-z0-9]{1,12}"
 COMMUNITY = re.compile(r"/r/([\w-]{2,32})(?:/(?:hot|new|top|best|rising))?/?")
 THREAD = re.compile(rf"/(r|u|user)/([\w-]{{2,32}})/comments/({ID})(?:/(?:comment|[^/]*)(?:/({ID}))?)?/?")
@@ -66,6 +64,7 @@ def route(url):
 
 def parse(name, body):
     """{title, text, type, truncated, doubt} from the embed page. Runs in a worker process. ValueError if there is no post in it."""
+    from lxml import etree      # here and below, not at the top: the server also uses this module, and does without the parser
     try:
         title, text, doubt = {"Reddit": _reddit, "X": _x}[name](body)
     except (etree.LxmlError, KeyError, IndexError, TypeError):
@@ -120,6 +119,7 @@ def _content(e):
 
 
 def _reddit(body):
+    from lxml import html
     tree = html.fromstring(body, parser=html.HTMLParser(encoding="utf-8"))
     if posts := tree.xpath("//div[starts-with(@id, 'embed-feed-post-')]"):
         return _community(posts)
@@ -166,6 +166,7 @@ def _community(posts):
 
 
 def _x(body):
+    from lxml import html
     try:
         d = json.loads(body)
     except ValueError:
