@@ -139,7 +139,8 @@ class PublicNetwork(httpcore.AsyncNetworkBackend):
 
 def client():
     # HTTP/2 matters: Wikimedia answers 403 to this same client over HTTP/1.1.
-    t = httpx.AsyncHTTPTransport(http2=True, limits=httpx.Limits(max_connections=40, max_keepalive_connections=10))
+    # Whoever reads a page of a site often wants another a few seconds later: over the same connection it takes a third less.
+    t = httpx.AsyncHTTPTransport(http2=True, limits=httpx.Limits(max_connections=40, max_keepalive_connections=10, keepalive_expiry=60))
     t._pool._network_backend = PublicNetwork()     # httpx does not expose it; test_reader checks it still takes effect
     return httpx.AsyncClient(
         transport=t, timeout=httpx.Timeout(DOWNLOAD_S, connect=5), follow_redirects=True, max_redirects=6, trust_env=False,

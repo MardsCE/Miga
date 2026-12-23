@@ -24,7 +24,7 @@ CACHE_HOURS = float(os.environ.get("CACHE_HOURS", 24))
 # Minimum seconds between queries to each engine. The first two tolerate steady use; the others give very good
 # results but block early, so they only take part now and then.
 PACE = {"yahoo": 2.0, "yandex": 1.0, "duckduckgo": 15.0, "brave": 45.0}
-GRACE_S = 1.5       # wait this long for an engine that is about to be free: two engines find more than one
+GRACE_S = 1.5       # with only one free, wait this long for another: on 40 searches Yandex alone brought 26 answers, and with DuckDuckGo 35
 MAX_WAIT_S = 20.0   # with nothing to show, a late answer beats none
 SECOND_WAIT_S = 6.0  # with something to show already
 
@@ -92,7 +92,10 @@ class Scheduler:
                 if first.free_at - now > patience:
                     return [], first.free_at - now
                 ready = [first]
-            wait = max(0.0, max(e.free_at for e in ready) - now)
+            # Two are enough to go ahead. One that has just answered something else does not count: it may be about to be taken for blocked.
+            turns = sorted(e.free_at for e in ready if not e.odd) or sorted(e.free_at for e in ready)
+            wait = max(0.0, turns[:2][-1] - now)
+            ready = [e for e in ready if e.free_at <= now + wait]
             for e in ready:
                 e.free_at = now + wait + e.pace * e.slowdown
                 e.cooling = False

@@ -54,6 +54,23 @@ class SearchTest(unittest.TestCase):
         x.search({"q": "x"})
         self.assertEqual(self.asked(), ["ab"])
 
+    def test_with_two_engines_free_nobody_waits_for_a_third(self):
+        x = self.make(fine, {"a": 1, "b": 1, "c": 15})
+        self.scheduler.engines["c"].free_at = self.clock.t + 1
+        x.search({"q": "x"})
+        self.assertEqual((self.asked(), self.clock.t), (["ab"], 1000))
+        self.assertEqual(self.scheduler.engines["c"].requests, 0)           # and it keeps its turn
+        self.clock.t = 1002
+        self.scheduler.engines["b"].free_at = self.clock.t + 1
+        self.scheduler.engines["c"].free_at = self.clock.t + 1.4
+        x.search({"q": "y"})
+        self.assertEqual((self.asked()[1:], self.clock.t), (["ab"], 1003))          # with one free, only for the first to come
+        self.clock.t = 1010
+        self.scheduler.engines["b"].odd = 1             # it has just answered something else: not one to count on
+        self.scheduler.engines["c"].free_at = self.clock.t + 1
+        x.search({"q": "z"})
+        self.assertEqual((self.asked()[2:], self.clock.t), (["abc"], 1011))
+
     def test_cache_skips_empty_answers(self):
         x = self.make(fine)
         self.assertFalse(x.search({"q": "Hello  world"})["cached"])
