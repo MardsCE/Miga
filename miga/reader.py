@@ -214,7 +214,7 @@ def in_content(d):
     """Puts in the `content` of each result what its page says and what to know about it: many programs read nothing else."""
     for i, r in enumerate(d["results"]):
         r["content"] = "\n".join(filter(None, [i == 0 and d.get("note") and f"[{d['note']}]", not r.pop("repeated", False) and r.get("content"),
-                                               *r.pop("passages", ()), r.get("note") and f"[{r.pop('note')}]"]))
+                                               "\n[...]\n".join(r.pop("passages", ())), r.get("note") and f"[{r.pop('note')}]"]))
     return d
 
 

@@ -52,7 +52,7 @@ class Firecrawl(Base):
         _, d = await self.post("/v2/search", query="perceptron", limit=3, sources=["web"])
         self.assertEqual([r["position"] for r in d["data"]["web"]], [1, 2, 3])
         # Most of these programs hand the agent the description and nothing else.
-        self.assertIn("Rosenblatt", d["data"]["web"][0]["description"])
+        self.assertIn("Rosenblatt", " ".join(r["description"] for r in d["data"]["web"]))
         self.assertNotIn("markdown", d["data"]["web"][0])
         _, d = await self.post("/v1/search", query="perceptron", limit=2, tbs="qdr:w", scrapeOptions={"formats": ["markdown"]})
         self.assertEqual(len(d["data"]), 2)
@@ -90,9 +90,10 @@ class Passages(Base):
         for path in ("/passages", "/passages/", "/passages/search"):
             d = (await self.http.get(path, params={"q": "perceptron", "format": "json"})).json()
             self.assertEqual(len(d["results"]), 5, path)
-            self.assertIn("snippet", d["results"][0]["content"])
-            self.assertIn("Rosenblatt", d["results"][0]["content"])
-            self.assertNotIn("passages", d["results"][0])       # once is enough
+            told = [r["content"] for r in d["results"] if "Rosenblatt" in r["content"]]
+            self.assertEqual(len(told), 1, path)        # these pages all say the same, and once is enough
+            self.assertIn("snippet", told[0])
+            self.assertFalse({"passages", "repeated"} & {k for r in d["results"] for k in r})
         # The address everyone already uses stays as it was, also for what is cached.
         d = (await self.http.get("/search", params={"q": "perceptron"})).json()
         self.assertEqual(d["results"][0]["content"], "snippet")
@@ -103,7 +104,7 @@ class Passages(Base):
         d = (await self.http.get("/passages", params={"q": "perceptron"})).json()
         self.assertTrue(d["note"])
         self.assertTrue(d["results"][0]["content"].startswith(f"[{d['note']}]\n"), d["results"][0])
-        self.assertIn(f"[{PREVIEW}]", d["results"][0]["content"])
+        self.assertEqual([r["content"].endswith(f"\n[{PREVIEW}]") for r in d["results"] if "Rosenblatt" in r["content"]], [True])
         self.assertNotIn(d["note"], d["results"][1]["content"])
 
     async def test_outage_and_mistakes(self):

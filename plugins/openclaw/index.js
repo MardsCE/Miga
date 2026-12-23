@@ -49,7 +49,7 @@ async function search(config, args, signal) {
   const results = data.results.map((r, i) => ({
     title: r.title ?? "",
     url: r.url,
-    snippet: [i === 0 && data.note && `[${data.note}]`, !r.repeated && r.content, ...(r.passages ?? []), r.note && `[${r.note}]`].filter(Boolean).join("\n"),
+    snippet: [i === 0 && data.note && `[${data.note}]`, !r.repeated && r.content, (r.passages ?? []).join("\n[...]\n"), r.note && `[${r.note}]`].filter(Boolean).join("\n"),
     ...(r.publishedDate ? { published: r.publishedDate } : {}),
   }));
   // Versions with web providers wrap this themselves; it only has to be marked.
