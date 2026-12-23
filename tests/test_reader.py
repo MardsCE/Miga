@@ -225,6 +225,9 @@ class Archive(Base):
         self.blocked = False
         results = [{"url": "https://x.test/p"}]
         await rd.add_passages("who introduced the perceptron", results)
+        self.assertNotIn("passages", results[0])        # it has just turned us away
+        rd.closed["x.test"] = [2, 0]                    # later on
+        await rd.add_passages("who introduced the perceptron", results)
         self.assertIn("Buffalo", results[0]["passages"][0])
 
 
@@ -280,12 +283,12 @@ class Limits(Base):
 
     def site(self, slow=(), broken=(), delay=30):
         """A reader over many sites, p0.example.org and so on, of which some are slow or broken; and the hosts it asked."""
-        asked = []
+        asked, slow = [], slow if isinstance(slow, dict) else dict.fromkeys(slow, delay)
 
         async def answer(q):
             n = int(q.url.host[1:].split(".")[0])
             asked.append(n)
-            await asyncio.sleep(delay if n in slow else 0)
+            await asyncio.sleep(slow.get(n, 0))
             return reply("no", 404) if n in broken else reply(PAGE)
         return self.reader(answer), asked
 
@@ -317,10 +320,27 @@ class Limits(Base):
         self.assertLess(time.monotonic() - t, 5)
         self.assertEqual(info["read"], 2)
 
-    async def test_pages_in_the_cache_do_not_cut_the_others_short(self):
-        rd, _ = self.site(slow={4, 5}, delay=0.2)
+    async def test_every_page_that_arrives_makes_the_wait_for_the_rest_shorter(self):
+        for there, least in ((1, 1.2), (2, .8), (3, .4), (5, .1), (6, 0)):
+            with self.subTest(there), mock.patch.object(r, "PATIENCE", ((0, 1.2), (0, .8), (0, .4), (0, .1))):
+                rd, _ = self.site(slow=set(range(there, 8)), delay=5)
+                await rd.workers.warm()
+                t = time.monotonic()
+                info = await rd.add_passages("perceptron", self.results(8))
+                self.assertEqual(info["read"], there)
+                self.assertTrue(least <= time.monotonic() - t < least + .35, time.monotonic() - t)
+
+    async def test_the_wait_grows_with_what_the_first_pages_took(self):
+        rd, _ = self.site(slow={0: .6, 1: .6, 2: .6, 3: 1, 4: 3})       # one a little later than the first three, and another much later
         await rd.workers.warm()
-        await asyncio.gather(*(rd.page(x["url"]) for x in self.results(4)))
+        with mock.patch.object(r, "PATIENCE", ((9, 0), (9, 0), (1, 0), (1, 0))):
+            info = await rd.add_passages("perceptron", self.results(5))
+        self.assertEqual((info["read"], info["failed"]), (4, 1))
+
+    async def test_pages_in_the_cache_do_not_cut_the_others_short(self):
+        rd, _ = self.site(slow={2, 3, 4, 5}, delay=0.2)
+        await rd.workers.warm()
+        await asyncio.gather(*(rd.page(x["url"]) for x in self.results(2)))
         info = await rd.add_passages("perceptron", self.results(6))
         self.assertEqual((info["read"], info["failed"]), (6, 0))
 
@@ -330,17 +350,54 @@ class Limits(Base):
         await rd.add_passages("perceptron", results, pages=1)
         self.assertEqual((asked, "passages" in results[0]), ([0], True))
 
-    async def test_reads_go_to_pages_that_can_be_read(self):
-        asked = []
-        def answer(q):
-            asked.append(q.url.host)
-            return reply("no", 403) if q.url.host == "wall.test" else reply(PAGE)
-        rd = self.reader(answer)
-        results = [{"url": u} for u in ("https://www.youtube.com/watch?v=1", "https://wall.test/1", "https://a.test/", "https://b.test/")]
-        for i in range(3):
-            results[1]["url"] = f"https://wall.test/{i}"
-            await rd.add_passages("perceptron", [dict(x) for x in results], pages=2)
-        self.assertEqual(sorted(asked), ["a.test", "b.test", "wall.test", "wall.test"])     # the wall is dropped after 2 refusals
+    async def test_a_search_does_not_go_back_to_a_site_that_turned_it_away(self):
+        app = "<html><body><div id=root></div><script src=/a.js></script></body></html>"
+        for name, answer, visits in (("refused", lambda: reply("no", 403), 1), ("challenge", lambda: reply("wait", 202), 1), ("empty without JavaScript", lambda: reply(app), 2),
+                                     ("too fast", lambda: reply("slow down", 429, **{"retry-after": "60"}), 1), ("page gone", lambda: reply("no", 404), 4), ("our own connection", None, 4)):
+            with self.subTest(name):
+                asked, clock = [], [time.time()]
+
+                def respond(q):
+                    if q.url.host == "wall.test":
+                        asked.append(q.url.path)
+                        if not answer:
+                            raise httpx.ConnectError("down")
+                        return answer()
+                    return reply(PAGE)
+                cache = self.cache()
+                self.addCleanup(cache.close)
+                with mock.patch.object(r.time, "time", lambda: clock[0]):
+                    for i in range(4):
+                        rd = r.Reader(cache, httpx.AsyncClient(transport=httpx.MockTransport(respond)))        # a new one each time: a restart does not forget
+                        results = [{"url": u} for u in ("https://www.youtube.com/watch?v=1", f"https://wall.test/{i}", "https://a.test/", "https://b.test/")]
+                        info = await rd.add_passages("perceptron", results, pages=2)
+                        self.assertEqual((info["read"], "passages" in results[1]), (2, False))
+                        await rd.http.aclose()
+                        rd.workers.close()
+                    self.assertEqual(len(asked), visits)
+                    if name == "too fast":
+                        clock[0] += 61
+                        rd = r.Reader(cache, httpx.AsyncClient(transport=httpx.MockTransport(respond)))
+                        self.addAsyncCleanup(rd.close)
+                        await rd.add_passages("perceptron", [{"url": "https://wall.test/9"}])
+                        self.assertEqual(len(asked), 2)
+
+    async def test_several_pages_of_a_closed_site_count_once(self):
+        rd = self.reader(lambda q: reply("no", 403))
+        for hours in (6, 24):       # longer when it is still closed after the first rest
+            await rd.add_passages("perceptron", [{"url": f"https://wall.test/{i}"} for i in range(4)])
+            self.assertAlmostEqual(rd.closed["wall.test"][1] - time.time(), hours * 3600, delta=60)
+            rd.closed["wall.test"][1] = 0
+
+    async def test_a_site_that_opens_again_is_read_again(self):
+        wall = [True]
+        rd = self.reader(lambda q: reply("no", 403) if wall[0] else reply(PAGE))
+        results = lambda: [{"url": "https://wall.test/1"}]       # noqa: E731
+        self.assertEqual((await rd.add_passages("perceptron", results()))["read"], 0)
+        wall[0] = False
+        self.assertEqual((await rd.add_passages("perceptron", results()))["read"], 0)       # not even asked
+        self.assertIn("Rosenblatt", (await rd.read("https://wall.test/2"))["content"])      # but whoever wants a page of it gets it, and it counts
+        self.assertEqual((await rd.add_passages("perceptron", results()))["read"], 1)
 
     async def test_pages_dropped_while_they_answer_leave_nothing_behind(self):
         workers = r.Workers(1)

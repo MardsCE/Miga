@@ -46,7 +46,9 @@ PER_SITE = 2
 ARCHIVED_TTL_S = 3600
 READER = 5                  # raise it when pages are read differently, so that those kept by an older version are read again
 SPARE = 3                   # a search downloads one page ahead for every 3 it wants: the slowest one no longer decides how long it takes
-ENOUGH, LAST_CALL_S = 2 / 3, 0.5    # once this share of the pages is in, the others get as long again as these took, and at least this long
+# How much longer a search waits for the rest once it has 1, 2, 3... pages: this many times what those took, and at least these seconds. The first ones
+# bring nearly everything: in 160 recorded searches the snippets had 59 answers; with one page there were 69, with two 74, and with all of them 76.
+PATIENCE = (1, .6), (1, .5), (.5, .25), (.25, .1), (0, .1)
 SEARCH_CHARS = 6000         # passages added to one search, all pages together, at most
 SEARCH_WEAK = 0.5           # the second half of it is only for those that score this share of the best one: a question with a clear answer gets a short one
 PAGE_CHARS, QUERY_CHARS = 12_000, 8000      # one read, from the top or only what matches a query
@@ -54,10 +56,13 @@ PAGE_CHARS, QUERY_CHARS = 12_000, 8000      # one read, from the top or only wha
 # Pages with no text worth reading. They stay in the results; a search just does not spend a read on them.
 NO_TEXT = re.compile(r"(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|x\.com|twitter\.com|pinterest\.[a-z.]+|"
                      r"vimeo\.com|dailymotion\.com|spotify\.com|soundcloud\.com)$")
-SKIP_AFTER, SKIP_S = 2, 6 * 3600
+# A site that turned a program away does it again: of 119 visits after a refusal, 118 were refused; after a page that needs JavaScript, 16 of 21. So searches
+# leave it alone for this long, and four times as long if it is still so afterwards. Asking for one of its pages is always possible.
+SKIP_S = 6 * 3600
+REFUSES = re.compile(r"^HTTP (401|402|403|429) |\(bot challenge\)|a bot check|a login form")
+NEEDS_JS = re.compile(r"JavaScript")
 PATIENCE_S = 20             # how long a read waits for its turn on a site that only takes slow visitors
 REFUSED_S = 6 * 3600        # rest after such a site blocks us; asking again soon would only confirm that we are a program
-REFUSES = re.compile(r"^HTTP (401|403|429) |without running JavaScript")
 
 
 class Failure(Exception):
@@ -226,7 +231,7 @@ class Reader:
         self.workers = Workers(workers or min(4, os.cpu_count() or 1))
         self.sites = weakref.WeakValueDictionary()
         self.turns = Turns(cache)
-        self.unreadable = {}            # host -> [failures in a row, skip until]
+        self.closed = {}                # host -> [how sure we are that it turns us away, from 0 to 4; until when searches skip it]
         self.counts = Counter()
 
     async def close(self):
@@ -257,8 +262,12 @@ class Reader:
             return d | {"via": "cache"}
         try:
             d = await (self._post(special, patience) if special else self._document(url))
+            if not special:
+                await self._knocked(url)
         except Failure as e:
             self.counts["failed"] += 1
+            if not special:
+                await self._knocked(url, e)
             # A query string may carry a token, so those URLs are never sent to a third party.
             if not (archive and self.archive and e.archivable) or urlsplit(url).query:
                 raise
@@ -421,9 +430,9 @@ class Reader:
                     failed += 1
                     if len(running) + len(read) < pages:
                         start()
-            if read and len(read) >= ENOUGH * min(pages, len(read) + len(running)):
-                now = time.monotonic()
-                end = min(end, now + max(now - t0, LAST_CALL_S))
+            if read:
+                now, (times, least) = time.monotonic(), PATIENCE[min(len(read), len(PATIENCE)) - 1]
+                end = min(end, now + max(times * (now - t0), least))
         for t in running:
             t.cancel()
         await asyncio.gather(*running, return_exceptions=True)
@@ -446,7 +455,7 @@ class Reader:
         used = set()
         for r in results:
             host = urlsplit(r["url"]).hostname or ""
-            if NO_TEXT.search(host) or self.unreadable.get(host, (0, 0))[1] >= time.monotonic():
+            if NO_TEXT.search(host) or self._door(host)[1] > time.time():
                 continue
             if not self.reddit and social.is_reddit(host):
                 continue
@@ -461,17 +470,34 @@ class Reader:
             yield r
 
     async def _page_or_none(self, url):
-        """For searches: no archive, and sites that keep refusing are remembered so the next result gets the slot."""
-        host = urlsplit(url).hostname
+        """For searches: no archive, and no waiting for a turn."""
         try:
-            d = await self.page(url, archive=False, patience=0)
-        except Failure as e:
-            if not REFUSES.search(str(e)):      # a timeout may be our own connection
-                return None
-            n = self.unreadable.get(host, (0, 0))[0] + 1
-            if len(self.unreadable) > 5000:
-                self.unreadable.clear()
-            self.unreadable[host] = (n, time.monotonic() + SKIP_S if n >= SKIP_AFTER else 0)
+            return await self.page(url, archive=False, patience=0)
+        except Failure:
             return None
-        self.unreadable.pop(host, None)
-        return d
+
+    def _door(self, host):
+        if host not in self.closed:
+            if len(self.closed) > 5000:
+                self.closed.clear()
+            self.closed[host] = self.cache.get(f"door:{host}") or [0, 0]
+        return self.closed[host]
+
+    async def _knocked(self, url, failure=None):
+        """Remembers whether a site let us read. A timeout or a page that is gone say nothing: they may be our connection, or that page."""
+        host, why = urlsplit(url).hostname or "", str(failure or "")
+        sure, until = self._door(host)
+        if not failure:
+            now, rest = 0, 0
+        elif until > time.time():
+            return                  # known already
+        elif REFUSES.search(why):
+            now, rest = min(sure + 2, 4), getattr(failure, "wait", 0)
+        elif NEEDS_JS.search(why):
+            now, rest = min(sure + 1, 4), 0
+        else:
+            return
+        if now or sure:
+            rest = rest or (0 if now < 2 else SKIP_S if now < 4 else 4 * SKIP_S)
+            self.closed[host] = [now, time.time() + rest]
+            await asyncio.to_thread(self.cache.put, f"door:{host}", self.closed[host], rest + 7 * 24 * 3600)
