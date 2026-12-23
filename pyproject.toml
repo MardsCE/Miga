@@ -1,5 +1,5 @@
 [project]
-name = "search-stack"
+name = "miga"
 version = "0.1.0"
 description = "Self-hosted web search and page reading for AI agents"
 license = "MIT"

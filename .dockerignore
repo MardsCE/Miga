@@ -1,4 +1,4 @@
 *
 !pyproject.toml
 !uv.lock
-!search_stack/*.py
+!miga/*.py

@@ -1,4 +1,4 @@
-name: search-stack
+name: miga
 
 services:
   searxng:
@@ -36,7 +36,7 @@ services:
       - "${BIND:-127.0.0.1}:${PORT:-8890}:8890"
     networks:
       default:
-        aliases: [search-stack]     # other containers: join the network search-stack_default and use http://search-stack:8890
+        aliases: [miga]     # other containers: join the network miga_default and use http://miga:8890
     volumes:
       - data:/data
     read_only: true

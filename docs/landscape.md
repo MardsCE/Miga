@@ -27,10 +27,10 @@ In Hermes that "success" also keeps its own fallback from starting. It is the pr
 | [siftdog](https://github.com/siftdog/siftdog) | 7 | MIT | SearXNG or APIs | error with reasons | no | HTML |
 | [RustXNG](https://github.com/RustXNG/RustXNG) | | AGPL | SearXNG's, rewritten in Rust; local Wikipedia | not checked | not checked | its own index |
 | [web-mcp](https://github.com/panuhen/web-mcp) | 1 | MIT | SearXNG, then a browser | empty success with a note | one for all | HTML, PDF, browser |
-| **search-stack** | | MIT | Yahoo, Yandex, DuckDuckGo, Brave through SearXNG | error with reasons | 1–45 s, one for each | HTML, PDF |
+| **Miga** | | MIT | Yahoo, Yandex, DuckDuckGo, Brave through SearXNG | error with reasons | 1–45 s, one for each | HTML, PDF |
 
 **When another one suits you better**
-- You need pages that only work with JavaScript, or crawling: wigolo or OpenSERP.
+- You need pages that only work with JavaScript, or crawling: wigolo or OpenSERP. On 100 real pages wigolo lost 13 good ones and this one 15.
 - You already run SearXNG and only want to connect it: mcp-searxng.
 - You want a Python library, not a service: ddgs.
 - You cannot run Docker: wigolo (npm) or free-search-mcp (one binary).
@@ -40,7 +40,8 @@ In Hermes that "success" also keeps its own fallback from starting. It is the pr
 - It paces each engine separately, tens of seconds for the ones that block early.
 - It checks that what arrived is the page that was asked for, and there is a test of how often each tool gets that wrong:
   [evals/README.md](../evals/README.md).
-- It is small: about 1,400 lines of Python, readable in an afternoon.
+- It speaks MCP, SearXNG and Firecrawl on one address, so most agents need no plugin: [connect.md](connect.md).
+- It is small: about 1,900 lines of Python, readable in an afternoon.
 
 Clear errors, protection against internal addresses, PDF reading and passage selection are common by now; they are not
 what sets it apart.

@@ -4,7 +4,7 @@
 #   evals/rivals.sh remove   delete them
 #
 #   :18995  SearXNG as it installs, with the one change agents need (allow JSON)
-#   :18996  the same, but with only the engines search-stack uses: what is left is what our own layer adds
+#   :18996  the same, but with only the engines Miga uses: what is left is what our own layer adds
 #   :18997  wigolo, another local search server for agents (AGPL-3.0), with Chrome installed
 set -euo pipefail
 cd "$(dirname "$0")/.."

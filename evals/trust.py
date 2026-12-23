@@ -65,7 +65,7 @@ class Tool:
 
 
 TOOLS = {
-    "search-stack": Tool(18981, 8890, "trust-search-stack", lambda url: ("web_read", {"url": url}), build=str(ROOT),
+    "miga": Tool(18981, 8890, "trust-miga", lambda url: ("web_read", {"url": url}), build=str(ROOT),
                          args=["-e", "SEARXNG_URL=http://searxng"],
                          notice=lambda t: t.split("<<<WEB CONTENT")[0].strip()),
     "wigolo": Tool(18982, 3333, "ghcr.io/knockoutez/wigolo:0.4.0-full", lambda url: ("fetch", {"url": url}),

@@ -1,95 +1,96 @@
-# search-stack
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/banner-dark.svg">
+  <img alt="Miga: web search and page reading for AI agents. On your machine, no API keys, and it says so when it fails." src="docs/img/banner-light.svg">
+</picture>
 
-**English** · [Español](README.es.md)
+**English** · [Español](README.es.md) · [Connect an agent](docs/connect.md) · [How it works](docs/how-it-works.md) · [Alternatives](docs/landscape.md)
 
-Local, open web search **for AI agents** (Hermes, OpenClaw or your own). It is not an agent: it is only the piece that
-searches and reads. It runs on your machine, needs no API keys, and comes with the tests that measure it.
+The part of an AI agent that searches the web and reads pages, on its own: it runs on your machine and works with the agent you
+already use. *Miga* is Spanish for *crumb*: it follows the trail to the page your agent asked for and, if there is no bread at the end,
+it says so.
 
-- **Searches** Yahoo, Yandex, DuckDuckGo and Brave through SearXNG, with a cache and a pace that avoids getting blocked.
+- **Searches** Yahoo, Yandex, DuckDuckGo and Brave through SearXNG, with a cache and a careful pace, to avoid blocks.
 - **Reads** pages and PDFs as clean text. Every search already brings the matching passages of the first pages.
-- **Says so when it fails.** If the search engines block you, the agent gets an error with the reason, not "0 results".
+- **Says so when it fails.** A bot check, a login or an empty page comes back as an error with
+  the reason, not as if it were the page. Some still get through: see the [results](#results).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/check-dark.svg">
+  <img alt="The same PubMed article asked to two readers. One hands over a footer link as the article; Miga answers that the site sent a bot check." src="docs/img/check-light.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/crumbs-dark.svg">
+  <img alt="" src="docs/img/crumbs-light.svg">
+</picture>
 
 ## Install
-You need Docker (Linux, or Docker Desktop on macOS and Windows with WSL; so far tested on Linux). Its two
-images take about 530 MB of disk; at rest it uses about 300 MB of memory.
+You need Docker (Linux, or Docker Desktop on macOS and Windows with WSL; so far tested on Linux). It takes about 530 MB of disk, and
+about 300 MB of memory at rest.
 
-```bash
-./install.sh            # starts the service at http://127.0.0.1:8890
-./install.sh hermes     # and makes it Hermes' search and page reader
-./install.sh openclaw   # and connects it to OpenClaw
+```console
+$ ./install.sh
+✓ Miga is searching at http://127.0.0.1:8890
+  Agents found here: claude codex opencode cursor vscode hermes
+  Connect one with ./install.sh claude, or all of them with ./install.sh all
 ```
 
-To update: `git pull` and run it again. To undo: `./install.sh remove hermes` (or `openclaw`) puts back the backends you had,
-and `./install.sh remove` stops the service.
+That is all. To update: `git pull` and `./install.sh` again. To undo: `./install.sh remove claude` puts back what that agent had, and
+`./install.sh remove` stops the service. Open http://127.0.0.1:8890 to see whether it is working.
 
-## Connect your agent
-| agent | how | what it gets |
-|---|---|---|
-| **Hermes** | `./install.sh hermes` | `web_search` and `web_extract` use this service, and only this one (see below) |
-| **OpenClaw** with web providers (tested on 2026.12.18) | `./install.sh openclaw` | `web_search` uses it, and a new tool, `local_web_read`, reads pages in place of `web_fetch` |
-| **OpenClaw**, older (tested on 2026.2.17) | the same | two new tools: `local_web_search`, and `local_web_read` in place of `web_fetch` |
-| **Anything with MCP** | HTTP server `http://127.0.0.1:8890/mcp` | tools `web_search` and `web_read` |
-| **One that already talks to SearXNG** | change its URL to `http://127.0.0.1:8890` | the same JSON for web search, with a cache and clear errors |
-| **Your own** | `GET /search?q=` and `GET /read?url=` | JSON; see the [API](docs/how-it-works.md#http-api) |
-
-In Claude Code, for example: `claude mcp add --transport http search-stack http://127.0.0.1:8890/mcp`
-
-The installer also turns off two things that would go around this service, and `remove` puts them back:
-- **Hermes** sends whatever a backend could not find or read to hosted services (Exa, Parallel, Firecrawl, Keenable):
-  `web.keyless_rescue`.
-- **OpenClaw**'s `web_fetch` always downloads the page by itself first, whatever is installed: `tools.web.fetch.enabled`.
-
-Other cases:
-- **Agent in another container:** join it to the network `search-stack_default` and use `http://search-stack:8890`.
-- **Agent on another machine:** set `BIND` and `HOSTS` in `.env` (see `.env.example`), and the address in `SEARCH_STACK_URL`
-  (Hermes) or `plugins.entries.search-stack.config.baseUrl` (OpenClaw). There is no password: trusted networks only.
-
-## Results
-**Does it pass off something else as the page?** 51 invented pages on a closed network (25 that are not the page: bot checks, logins, "not
-found"...; 3 incomplete; 23 good ones), read by each tool over MCP on 22 December 2026:
-
-| | Not the page, handed over as if it were (of 25) | Incomplete, unannounced (of 3) | Good page, facts lost (of 23) | Good page, refused or doubted (of 23) |
-|---|---|---|---|---|
-| **search-stack** | 0 | 0 | 0 | 0 |
-| [wigolo](https://github.com/KnockOutEZ/wigolo) 0.4.0 | 1 | 1 | 7 | 4 |
-| [TinySearch](https://github.com/TinySuiteHQ/TinySearch) 0.7.6 | 21 | 3 | 1 | 0 |
-
-We wrote the pages and corrected our reader with them, so this shows that the check works, not that it is the best on the real web. Before the
-corrections it handed over 16 of the 25.
-
-**Do agents answer better with it?** Not known yet: the current version has not been measured against the others.
-
-How it was measured, what biases it has and how to repeat it: [evals/README.md](evals/README.md).
-
-## What it does and does not do
-- **No API keys and no accounts.** What leaves your machine is the query to public search engines and the download of the
-  pages it reads (6 per search, plus replacements for those that fail). Nothing else is contacted, unless you turn on
-  `ARCHIVE=1` to look for blocked pages in the Internet Archive.
-- **It says when something is wrong.** A bot check, a login, a "page not found" or an empty app served as if it were the page
-  comes back as an error, and a page that arrives incomplete says so. [How](docs/how-it-works.md#is-it-really-the-page)
-  Results that have nothing to do with the query are left out, or come with a warning.
-- **It is not anonymous:** search engines and sites see your IP address, like with a browser. Searches stay on your disk for
-  24 h.
-- **It scrapes search engines.** They can change their pages or block you, and it may go against their terms of use: check
-  them before using it in a product.
-- **It does not open** pages that require JavaScript or are protected by Cloudflare, and says so.
-- **It requests nothing from Reddit,** whose `robots.txt` excludes programs: reading one of its links is an error that says so. The
-  snippets of its posts that search engines show do arrive. From X it reads, as an experiment, the text of a single post.
-  [Details](docs/how-it-works.md#reddit-and-x)
-- **It searches the general web**, not images, news or videos. Everything has been measured in English so far.
-
-What else exists, and when it suits you better: [docs/landscape.md](docs/landscape.md).
-
-## In this repo
+## Works with
 | | |
 |---|---|
-| `search_stack/` | The service: search, reading, HTTP API and MCP. [How it works](docs/how-it-works.md) |
+| **One command:** `./install.sh NAME` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
+| **Anything with MCP** | `http://127.0.0.1:8890/mcp`, or a [command](docs/connect.md#mcp-by-command) if it only accepts commands |
+| **Anything with a SearXNG setting** (Open WebUI, LangChain...) | `http://127.0.0.1:8890` |
+| **Anything with a Firecrawl setting** (its official Python and JavaScript clients...) | `http://127.0.0.1:8890` and any key |
+| **Your own code** | `GET /search?q=` and `GET /read?url=`, in JSON ([API](docs/how-it-works.md#http-api)) |
+
+What was tested and how, agents in containers or on other machines, and what the installer changes: [docs/connect.md](docs/connect.md).
+
+## How it works
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/flow-dark.svg">
+  <img alt="Your agents ask over MCP, SearXNG, Firecrawl or HTTP. Miga searches, reads and checks, all on your machine; only the queries and the page downloads go out." src="docs/img/flow-light.svg">
+</picture>
+
+## Results
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/results-dark.svg">
+  <img alt="100 real pages. Passed something else off as the page: Miga 7, wigolo 11, OpenClaw web_fetch 12. Lost a good page, of 72: 15, 13, 20. Seconds to read them all: 20, 120, 50." src="docs/img/results-light.svg">
+</picture>
+
+100 addresses drawn at random from Hacker News and Wikipedia, each read once by every tool on 22 December 2026, and judged without
+knowing which tool had read them. **It is not the best at everything:** [wigolo](https://github.com/KnockOutEZ/wigolo) opens a browser
+when it has to, so it lost fewer good pages. And 7 against 11 is a small difference, which could be chance.
+
+Do agents answer better with it? Not measured yet. How the test was done, its limits and every verdict: [evals/README.md](evals/README.md).
+
+## What to expect
+- **Private, not anonymous.** What leaves your machine is the query to public search engines and the download of the pages it reads. Nothing
+  else is contacted. Those sites see your IP address, like with a browser.
+- **Search engines can block you.** It scrapes them, with care, but they can change or refuse, and it may go against their terms of use:
+  check them before using it in a product. When they fail, the agent is told so, not "0 results".
+- **It does not open** pages that need JavaScript or are protected by Cloudflare, and says so.
+- **It requests nothing from Reddit,** whose `robots.txt` excludes programs. The snippets that search engines show do arrive. From X it
+  reads, as an experiment, the text of a single post. [Details](docs/how-it-works.md#reddit-and-x)
+- **General web only:** no image, news or video search.
+
+Something else may suit you better: [docs/landscape.md](docs/landscape.md).
+
+<details>
+<summary><b>What is in this repo, and what it depends on</b></summary>
+
+| | |
+|---|---|
+| `miga/` | The service: search, reading, HTTP API and MCP |
 | `searxng/` | SearXNG's configuration |
 | `plugins/` | The Hermes and OpenClaw plugins |
 | `evals/` | Benchmarks and how to repeat them |
 | `tests/` | `uv sync && .venv/bin/python -m unittest discover -t . tests` |
+| `docs/img/make.py` | Draws the pictures on this page |
 
-## Dependencies
 | piece | what for | licence |
 |---|---|---|
 | [SearXNG](https://github.com/searxng/searxng) | querying the search engines; runs unmodified in its own container | AGPL-3.0 |
@@ -99,12 +100,10 @@ What else exists, and when it suits you better: [docs/landscape.md](docs/landsca
 | `mcp`, `pydantic` | MCP server | MIT |
 | `starlette`, `uvicorn` | HTTP server | BSD |
 
-Nine direct ones, 47 packages in all, pinned in `uv.lock`. The cache, the pace per engine and the passage selection (BM25)
-are our own code. The plugins install nothing.
+Nine direct ones, 47 packages in all, pinned in `uv.lock`. The cache, the pace per engine and the passage selection (BM25) are our own code.
+The plugins install nothing.
+</details>
 
 ## Licence
-[MIT](LICENSE). SearXNG is AGPL-3.0; it runs unmodified in a container of its own.
-
-## Next
-- A question set in Spanish, and recent news.
-- Pages with JavaScript, with an optional local browser.
+[MIT](LICENSE). SearXNG is AGPL-3.0; it runs unmodified in a container of its own. Not affiliated with SearXNG or Firecrawl: it only
+speaks the same formats.

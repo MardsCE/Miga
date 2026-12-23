@@ -1,15 +1,15 @@
 {
-  "id": "search-stack",
-  "name": "search-stack",
-  "description": "Local web search and page reading, no API keys. Needs the search-stack service running.",
+  "id": "miga",
+  "name": "Miga",
+  "description": "Local web search and page reading, no API keys. Needs the Miga service running.",
   "version": "0.1.0",
   "categories": ["web"],
   "contracts": {
-    "webSearchProviders": ["search-stack"],
+    "webSearchProviders": ["miga"],
     "tools": ["local_web_search", "local_web_read"]
   },
   "uiHints": {
-    "baseUrl": { "label": "search-stack URL", "placeholder": "http://127.0.0.1:8890" }
+    "baseUrl": { "label": "Miga URL", "placeholder": "http://127.0.0.1:8890" }
   },
   "configSchema": {
     "type": "object",

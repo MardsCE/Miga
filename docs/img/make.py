@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Draws the pictures of both READMEs, each for light and dark pages: python3 docs/img/make.py"""
+from html import escape
+from math import cos, pi, sin
+from pathlib import Path
+from random import Random
+
+NAME = "Miga"
+HERE = Path(__file__).parent
+THEMES = {
+    "light": dict(ink="#2b1d12", soft="#6a5848", card="#fffdf9", plane="#fbf4e8", line="#e3d4bd", accent="#b5621a", wash="#fbeedb",
+                  context="#b8aa98", crumb="#d99a55", crust="#b5621a", bread="#fff3dc", good="#0a9a20", bad="#d2342f", warn="#fbb315"),
+    "dark": dict(ink="#f6ecdf", soft="#bba994", card="#231b14", plane="#17120d", line="#4b3c2d", accent="#e59a50", wash="#2d2015",
+                 context="#7c6d5e", crumb="#b0713a", crust="#c47a37", bread="#3a2a1c", good="#0a9a20", bad="#dc3c3d", warn="#fbb315"),
+}
+SANS = "system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+MONO = "ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace"
+SPANISH = {
+    "Web search and page reading for AI agents.": "Busca y lee la web para tus agentes de IA.",
+    "On your machine. No API keys. It says so when it fails.": "En tu máquina. Sin claves. Si falla, lo dice.",
+    "The page": "La página", "you asked for": "que pediste",
+    "“Are you a robot?”": "«¿Eres un robot?»",
+    "Only the menus arrived": "Solo llegaron los menús",
+    "Your machine": "Tu máquina", "Your agents": "Tus agentes", "your own": "el tuyo",
+    "1  Search": "1  Busca", "each engine at its own pace, to avoid blocks;": "cada buscador a su ritmo, para evitar bloqueos;",
+    "answers are remembered for 24 hours": "recuerda las respuestas 24 horas",
+    "2  Read": "2  Lee", "the first pages and PDFs, as clean text, with": "las primeras páginas y PDF en texto limpio, solo",
+    "only the passages that match the question": "con los fragmentos que tocan la pregunta",
+    "3  Check": "3  Comprueba", "is this really the page? If not, the agent gets": "¿es de verdad la página? Si no, el agente",
+    "the reason instead of a wrong page": "recibe el motivo en vez de otra cosa",
+    "Search engines": "Buscadores", "Web pages": "Páginas web", "articles, docs": "artículos, manuales", "forums": "foros", "posts on X": "mensajes de X",
+    "Same address, same day: ": "Misma dirección, mismo día: ", "A reader without the check": "Un lector que no comprueba",
+    "A link from the page's footer. The agent takes it for the article.": "Un enlace del pie de página. El agente lo toma por el artículo.",
+    "The agent knows, and looks for another source.": "El agente lo sabe y busca otra fuente.",
+    "100 real pages, picked at random. Shorter is better.": "100 páginas reales, elegidas al azar. Más corto es mejor.",
+    "Passed something else off as the page": "Dio otra cosa como si fuera la página", "pages, of 100": "páginas, de 100",
+    "Lost a good page": "Perdió una página buena", "pages, of the 72 that could be read": "páginas, de las 72 que se podían leer",
+    "Time to read them all": "Tiempo en leerlas todas", "seconds, four at a time": "segundos, de cuatro en cuatro",
+}
+# The name in Fredoka (SIL Open Font License, https://github.com/hafontia/Fredoka-One), as outlines: where each letter starts, and its shape. The i has no dot:
+# that is the first crumb.
+LETTERS = (
+    (0, "M117 -8Q78 -8 60 3Q43 15 39 34Q35 54 35 76V607Q35 628 39 646Q43 665 60 677Q78 690 119 690Q148 690 161 686Q175 682 181 677Q188 671 194 663L410 379H400L616 663Q625 673 633 679Q641 684 655 687Q669 690 693 690Q734 690 751 677Q769 665 773 646Q777 627 777 605V74Q777 54 773 34Q769 15 751 3Q734 -8 692 -8Q652 -8 634 4Q617 16 613 36Q609 56 609 76V396L476 211Q472 206 465 197Q457 188 443 181Q430 174 405 174Q381 174 367 181Q353 188 345 197Q338 206 334 212L202 395V74Q202 54 198 34Q194 15 176 3Q159 -8 117 -8Z"),
+    (812, "M115 -9Q74 -9 57 3Q39 15 36 34Q33 54 33 74V412Q33 432 36 451Q40 470 58 482Q75 494 116 494Q157 494 174 482Q190 470 194 450Q198 431 198 410V73Q198 52 194 33Q190 14 174 2Q156 -9 115 -9Z"),
+    (1043, "M265 -218Q230 -218 195 -208Q159 -199 129 -184Q99 -168 81 -150Q63 -132 63 -115Q63 -97 70 -82Q76 -66 90 -52Q105 -36 116 -27Q127 -18 143 -18Q157 -18 168 -25Q179 -32 192 -41Q204 -50 222 -58Q240 -65 268 -65Q286 -65 301 -58Q317 -50 328 -38Q339 -25 345 -7Q352 11 352 32L352 444Q355 472 375 485Q394 497 434 497Q473 497 490 485Q506 473 510 455Q513 436 513 415V26Q513 -32 491 -78Q470 -123 434 -154Q398 -185 354 -201Q310 -218 265 -218ZM244 5Q199 5 159 25Q118 44 87 79Q55 113 37 158Q18 202 18 251Q18 299 37 343Q55 386 87 421Q119 455 160 475Q200 495 244 495Q288 495 318 477Q347 459 365 426Q383 394 391 348Q399 303 399 249Q399 173 385 119Q371 64 337 35Q303 5 244 5ZM265 166Q287 166 306 177Q324 189 335 208Q346 227 346 250Q346 274 335 293Q324 312 305 323Q286 334 263 334Q240 334 222 323Q203 311 192 292Q181 273 181 250Q181 227 192 208Q204 189 223 177Q242 166 265 166Z"),
+    (1592, "M442 -7Q401 -7 382 7Q362 21 363 40L375 48Q369 40 354 26Q338 14 312 3Q287 -8 250 -8Q204 -8 162 13Q121 33 89 69Q56 104 38 150Q19 195 19 245Q19 294 38 339Q56 383 89 418Q122 454 163 474Q204 494 250 494Q285 494 310 484Q335 474 350 460Q366 447 373 437L364 444Q363 468 382 482Q402 495 444 495Q484 495 501 483Q518 470 522 451Q526 432 526 411V76Q526 55 522 35Q518 16 501 4Q484 -7 442 -7ZM273 157Q295 157 314 169Q332 181 343 201Q355 220 355 244Q355 268 343 288Q332 307 313 319Q294 330 271 330Q246 330 227 318Q207 306 196 287Q184 267 184 243Q184 219 196 200Q208 181 228 169Q248 157 273 157Z"),
+)
+LANGUAGE = "en"
+
+
+def say(s):
+    return SPANISH.get(s, s) if LANGUAGE == "es" else s
+
+
+class Svg:
+    def __init__(self, w, h, theme, title):
+        self.w, self.h, self.t, self.theme, self.title, self.out = w, h, THEMES[theme], theme, title, []
+
+    def add(self, s):
+        self.out.append(s)
+
+    def rect(self, x, y, w, h, fill="card", stroke="line", r=12, width=1.25, dash=""):
+        self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{self.t.get(fill, fill)}" stroke="{self.t.get(stroke, stroke)}" '
+                 f'stroke-width="{width if stroke != "none" else 0}"{f" stroke-dasharray={chr(34)}{dash}{chr(34)}" if dash else ""}/>')
+
+    def text(self, x, y, s, size=18, fill="ink", weight=400, anchor="start", mono=False):
+        self.add(f'<text x="{x}" y="{y}" font-family="{MONO if mono else SANS}" font-size="{size}" font-weight="{weight}" fill="{self.t.get(fill, fill)}" '
+                 f'text-anchor="{anchor}">{escape(say(s))}</text>')
+
+    def arrow(self, x1, y1, x2, y2, both=False):
+        c = self.t["soft"]
+        self.add(f'<path d="M{x1} {y1}L{x2} {y2}" stroke="{c}" stroke-width="2" fill="none" marker-end="url(#a)"{" marker-start=%surl(#a)%s" % (chr(34), chr(34)) if both else ""}/>')
+
+    def mark(self, x, y, kind, r=11):
+        d = {"good": "M-5 0l3.6 3.8 6.6-7.6", "bad": "M-4 -4l8 8m0-8l-8 8", "warn": "M0 -6v7m0 4.6v.1"}[kind]
+        self.add(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{self.t[kind]}"/><path transform="translate({x} {y}) scale({r/11:.3g})" d="{d}" stroke="{"#0b0b0b" if kind == "warn" else "#fff"}" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')
+
+    def word(self, x, y, size):
+        """The name, on the baseline y; its capital is 0.69 of the size. Returns where the dot of the i goes."""
+        k = size / 1000
+        for dx, d in LETTERS:
+            self.add(f'<path transform="translate({x + dx * k:.1f} {y}) scale({k:g} {-k:g})" d="{d}" fill="{self.t["ink"]}"/>')
+        return x + 927 * k, y - 640 * k
+
+    def crumb(self, x, y, r, seed, fill="accent"):
+        """A round but uneven shape, always the same for the same seed."""
+        dice = Random(seed)
+        n, turn = 7, dice.random() * pi
+        points = [(x + r * dice.uniform(.78, 1.16) * cos(turn + 2 * pi * i / n), y + r * dice.uniform(.78, 1.16) * sin(turn + 2 * pi * i / n)) for i in range(n)]
+        middle = [((a + c) / 2, (b + d) / 2) for (a, b), (c, d) in zip(points, points[1:] + points[:1])]
+        self.add(f'<path d="M{middle[-1][0]:.1f} {middle[-1][1]:.1f}' + "".join(f"Q{a:.1f} {b:.1f} {c:.1f} {d:.1f}" for (a, b), (c, d) in zip(points, middle))
+                 + f'z" fill="{self.t[fill]}"/>')
+
+    def slice(self, x, y, w, h):
+        """A slice of bread: a wide rounded top over a slightly narrower body."""
+        neck, side, r = h * .36, 15, 16
+        self.add(f'<path d="M{x+side} {y+neck:.1f}C{x-14} {y+neck*.8:.1f} {x-10} {y} {x+w*.27:.1f} {y}H{x+w*.73:.1f}C{x+w+10} {y} {x+w+14} {y+neck*.8:.1f} {x+w-side} {y+neck:.1f}'
+                 f'V{y+h-r}a{r} {r} 0 0 1 {-r} {r}H{x+side+r}a{r} {r} 0 0 1 {-r} {-r}z" fill="{self.t["bread"]}" stroke="{self.t["crust"]}" stroke-width="10" stroke-linejoin="round"/>')
+
+    def save(self, name):
+        head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" role="img"><title>{escape(self.title)}</title>'
+                f'<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="{self.t["soft"]}"/></marker></defs>')
+        (HERE / f"{name}-{self.theme}{'.es' if LANGUAGE == 'es' else ''}.svg").write_text(head + "\n".join(self.out) + "</svg>\n")
+
+
+def curve(points, t):
+    """A point of a chain of cubic curves, with t from 0 to 1."""
+    n = (len(points) - 1) // 3
+    i = min(int(t * n), n - 1)
+    u, p = t * n - i, points[i * 3:i * 3 + 4]
+    return tuple(sum(k * q[axis] for k, q in zip(((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3), p)) for axis in (0, 1))
+
+
+def banner(theme):
+    s = Svg(1200, 360, theme, f"{NAME}: web search and page reading for AI agents, on your machine and with no API keys")
+    s.rect(1, 1, 1198, 358, "plane", "line", 20)
+    x, y = s.word(56, 186, 180)
+    s.text(62, 278, "Web search and page reading for AI agents.", 25, "soft")
+    s.text(62, 313, "On your machine. No API keys. It says so when it fails.", 25, "soft")
+    # The trail starts at the dot of the i and passes between two pages that are not the one.
+    s.crumb(x, y, 19, 4)
+    trail = ((x, y), (330, 14), (430, 58), (520, 118), (610, 176), (740, 196), (912, 176))
+    dice = Random(11)
+    for i in range(1, 18):
+        a, b = curve(trail, i / 17)
+        s.crumb(a, b + dice.uniform(-5, 5), dice.uniform(5.5, 9), i, "accent" if i % 3 else "crumb")
+        if i % 2:
+            s.crumb(a + dice.uniform(8, 16), b + dice.choice((-1, 1)) * dice.uniform(13, 19), dice.uniform(2, 3.2), i + 50, "crumb")
+    for x, y, title, kind in ((592, 60, "“Are you a robot?”", "bad"), (646, 224, "Only the menus arrived", "warn")):
+        s.rect(x, y, 252, 50, "card", "line", 12)
+        s.mark(x + 27, y + 25, kind)
+        s.text(x + 48, y + 31, title, 17, "soft")
+    s.slice(924, 48, 226, 262)
+    s.text(1037, 118, "The page", 23, weight=700, anchor="middle")
+    s.text(1037, 147, "you asked for", 23, weight=700, anchor="middle")
+    for i, w in enumerate((152, 138, 152, 92)):
+        s.rect(961, 174 + i * 25, w, 9, "crumb", "none", 4.5)
+    s.mark(1096, 268, "good", 21)
+    s.save("banner")
+
+
+def crumbs(theme):
+    """A thin trail that separates the introduction from the rest."""
+    s = Svg(1200, 36, theme, "")
+    dice = Random(5)
+    for i in range(25):
+        s.crumb(360 + i * 20 + dice.uniform(-4, 4), 18 + 5 * sin(i / 2.2) + dice.uniform(-2, 2), dice.uniform(2, 5.5), i + 200, "crumb" if i % 3 else "accent")
+    s.save("crumbs")
+
+
+def flow(theme):
+    s = Svg(1200, 500, theme, f"Your agents ask {NAME} over MCP or HTTP; it searches four engines at a careful pace, reads the pages and checks that they are the page")
+    s.rect(1, 1, 846, 498, "none", "line", 20, 1.5, "7 6")
+    s.text(24, 34, "Your machine", 17, "soft", 600)
+    s.rect(24, 56, 238, 416, "card")
+    s.text(143, 90, "Your agents", 20, weight=700, anchor="middle")
+    for i, a in enumerate(("Claude Code · Desktop", "Codex · OpenCode", "Gemini CLI · Cursor", "VS Code", "Hermes · OpenClaw", "Open WebUI", "LangChain", "your own")):
+        s.rect(42, 108 + i * 44, 202, 34, "plane", "none", 8)
+        s.text(143, 131 + i * 44, a, 16, anchor="middle")
+    for i, p in enumerate(("MCP", "SearXNG", "Firecrawl", "HTTP")):
+        y = 150 + i * 72
+        s.text(324, y - 11, p, 16, "soft", 600, "middle")
+        s.arrow(272, y, 376, y, both=True)
+    s.rect(386, 56, 438, 416, "wash", "accent", 16, 2)
+    s.text(605, 90, NAME, 22, weight=700, anchor="middle")
+    steps = (("1  Search", "each engine at its own pace, to avoid blocks;", "answers are remembered for 24 hours"),
+             ("2  Read", "the first pages and PDFs, as clean text, with", "only the passages that match the question"),
+             ("3  Check", "is this really the page? If not, the agent gets", "the reason instead of a wrong page"))
+    for i, (t, a, b) in enumerate(steps):
+        y = 108 + i * 118
+        s.rect(406, y, 398, 104, "card")
+        s.text(426, y + 34, t, 19, weight=700)
+        s.text(426, y + 62, a, 16, "soft")
+        s.text(426, y + 84, b, 16, "soft")
+    s.rect(936, 56, 240, 196, "card")
+    s.text(1056, 90, "Search engines", 20, weight=700, anchor="middle")
+    for i, e in enumerate(("Yahoo", "Yandex", "DuckDuckGo", "Brave")):
+        s.text(1056, 124 + i * 33, e, 17, "soft", anchor="middle")
+    s.rect(936, 276, 240, 196, "card")
+    s.text(1056, 310, "Web pages", 20, weight=700, anchor="middle")
+    for i, e in enumerate(("articles, docs", "forums", "PDFs", "posts on X")):
+        s.text(1056, 344 + i * 33, e, 17, "soft", anchor="middle")
+    s.arrow(830, 160, 928, 160, both=True)
+    s.arrow(830, 370, 928, 370, both=True)
+    s.save("flow")
+
+
+def check(theme):
+    s = Svg(1200, 330, theme, f"The same PubMed article asked to two readers: one hands over a footer link as if it were the article, {NAME} says that the site answered with a bot check")
+    s.add(f'<text x="4" y="28" font-family="{SANS}" font-size="18" fill="{s.t["soft"]}">{say("Same address, same day: ")}'
+          f'<tspan font-family="{MONO}" font-size="17" fill="{s.t["ink"]}">pubmed.ncbi.nlm.nih.gov/38608930</tspan></text>')
+    for x, name, kind, tag, lines, foot in (
+            (2, "A reader without the check", "bad", "success", ("HHS Vulnerability Disclosure",), "A link from the page's footer. The agent takes it for the article."),
+            (606, NAME, "good", "error", ("Could not read the page: the site", "answered with a bot check instead", "of the page"), "The agent knows, and looks for another source.")):
+        s.rect(x, 50, 592, 278, "card", "line", 16)
+        s.text(x + 28, 92, name, 21, weight=700)
+        s.rect(x + 28, 114, 536, 146, "plane", "none", 10)
+        s.text(x + 48, 146, f"status: {tag}", 16, "soft", mono=True)
+        for i, l in enumerate(lines):
+            s.text(x + 48, 178 + i * 26, l, 18, mono=True)
+        s.mark(x + 40, 294, kind)
+        s.text(x + 62, 300, foot, 16.5)
+    s.save("check")
+
+
+def results(theme):
+    rows = (("Passed something else off as the page", "pages, of 100", (7, 11, 12)), ("Lost a good page", "pages, of the 72 that could be read", (15, 13, 20)),
+            ("Time to read them all", "seconds, four at a time", (20, 120, 50)))
+    tools = (NAME, "wigolo 0.4.0", "OpenClaw web_fetch")
+    s = Svg(1200, 300, theme, "100 real pages: " + "; ".join(f"{t} ({u}): " + ", ".join(f"{n} {v}" for n, v in zip(tools, vs)) for t, u, vs in rows))
+    s.text(4, 28, "100 real pages, picked at random. Shorter is better.", 18, "soft")
+    for j, (title, unit, values) in enumerate(rows):
+        x0 = 4 + j * 404
+        s.text(x0, 76, title, 19, weight=700)
+        s.text(x0, 100, unit, 15, "soft")
+        for i, (tool, v) in enumerate(zip(tools, values)):
+            y, w = 122 + i * 56, 300 * v / max(values)
+            s.text(x0, y + 13, tool, 15.5, "ink" if i == 0 else "soft", 600 if i == 0 else 400)
+            s.add(f'<path d="M{x0} {y+20}h{w-4:.1f}a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-{w-4:.1f}z" fill="{s.t["accent" if i == 0 else "context"]}"/>')
+            s.text(x0 + w + 9, y + 35, str(v), 17, weight=700 if i == 0 else 400)
+    s.save("results")
+
+
+for LANGUAGE in ("en", "es"):
+    for mode in THEMES:
+        for draw in (banner, flow, check, results) + ((crumbs,) if LANGUAGE == "en" else ()):      # no words in the crumbs
+            draw(mode)

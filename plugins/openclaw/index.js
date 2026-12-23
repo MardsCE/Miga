@@ -1,9 +1,9 @@
-// search-stack for OpenClaw. No imports from the SDK on purpose: the same file works on versions with web
+// miga for OpenClaw. No imports from the SDK on purpose: the same file works on versions with web
 // providers (it becomes the backend of web_search) and on older ones (it adds local_web_search).
 // Pages are read with a tool of its own, local_web_read, and not as a provider of web_fetch: that one always
 // downloads the page itself first and only asks a provider when it got nothing, so a page that is not the page
 // gets through, sites that are switched off here are requested anyway, and every address is asked for twice.
-const ID = "search-stack";
+const ID = "miga";
 const DEFAULT_URL = "http://127.0.0.1:8890";
 
 const baseUrl = (config) =>
@@ -18,10 +18,10 @@ async function call(config, path, params, signal, timeoutMs = 60_000) {
     res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   } catch (err) {
     signal?.throwIfAborted();
-    throw new Error(`search-stack is not reachable at ${baseUrl(config)} (${err?.cause?.code ?? err?.name}). Is it running?`);
+    throw new Error(`Miga is not reachable at ${baseUrl(config)} (${err?.cause?.code ?? err?.name}). Is it running?`);
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `search-stack returned HTTP ${res.status}`);
+  if (!res.ok) throw new Error(data.error || `Miga returned HTTP ${res.status}`);
   return data;
 }
 
@@ -80,12 +80,12 @@ const searchParameters = {
     readPages: { type: "boolean", description: "Read the top pages and include the passages that match the query (default). Set to false for a faster list of links and snippets." },
   },
 };
-const searchDescription = "Search the web with your local search-stack. Returns titles, URLs and snippets. Fails with a reason when search is down.";
+const searchDescription = "Search the web with your local Miga. Returns titles, URLs and snippets. Fails with a reason when search is down.";
 
 // It uses no credential, but the contract asks for the accessors.
 const searchProvider = {
   id: ID,
-  label: "search-stack (local)",
+  label: "Miga (local)",
   hint: "Search and page reading on your own machine, no API key",
   requiresCredential: false,
   envVars: [],
@@ -105,7 +105,7 @@ const searchProvider = {
 
 export default {
   id: ID,
-  name: "search-stack",
+  name: "miga",
   description: "Local web search and page reading, no API keys",
   register(api) {
     const tool = (name, description, parameters, run) =>

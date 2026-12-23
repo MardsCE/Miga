@@ -182,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path, name = self.path.split("?")[0], self.headers.get("Host", "").split(".")[0].split(":")[0]
         c = CASES.get(name) if path == "/page" else None
-        if name == "searxng" and path == "/config":     # what search-stack asks for before it starts
+        if name == "searxng" and path == "/config":     # what Miga asks for before it starts
             c = Case("", json.dumps({"engines": [{"name": n} for n in ("yahoo", "yandex", "duckduckgo", "brave")]}).encode(),
                      type="application/json")
         body = c.body if c else b"not found"

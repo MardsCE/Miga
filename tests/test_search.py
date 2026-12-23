@@ -3,7 +3,7 @@ import threading
 import time
 import unittest
 
-from search_stack import search as s
+from miga import search as s
 
 
 class Clock:

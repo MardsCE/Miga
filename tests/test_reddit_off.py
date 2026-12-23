@@ -6,8 +6,8 @@ import unittest
 
 import httpx
 
-from search_stack import reader as r
-from search_stack import social as s
+from miga import reader as r
+from miga import social as s
 from tests.test_reader import PAGE, Base, reply
 from tests.test_social import LINK, POST
 
@@ -98,7 +98,7 @@ class Off(Base):
     def test_only_an_explicit_1_switches_it_on(self):
         for value in (None, "", "0", "true", "1"):
             env = {k: v for k, v in os.environ.items() if k != "REDDIT"} | ({} if value is None else {"REDDIT": value})
-            out = subprocess.run([sys.executable, "-c", "from search_stack import reader; print(reader.REDDIT)"], env=env, capture_output=True, text=True, check=True)
+            out = subprocess.run([sys.executable, "-c", "from miga import reader; print(reader.REDDIT)"], env=env, capture_output=True, text=True, check=True)
             self.assertEqual(out.stdout.strip(), str(value == "1"), value)
 
 

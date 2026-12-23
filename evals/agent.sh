@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Multi-step tasks: the model searches as often as it wants before answering.
 #   evals/agent.sh BENCHMARK TAG N RETRIEVER [extra harness options]
-#   evals/agent.sh frames f1 50 search-stack
-#   evals/agent.sh seal s1 50 search-stack --subset seal-hard
+#   evals/agent.sh frames f1 50 miga
+#   evals/agent.sh seal s1 50 miga --subset seal-hard
 # Which model answers and which one grades: evals/.env.example
 set -euo pipefail
 cd "$(dirname "$0")/.."

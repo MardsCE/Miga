@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img"><title>Your agents ask Miga over MCP or HTTP; it searches four engines at a careful pace, reads the pages and checks that they are the page</title><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#bba994"/></marker></defs><rect x="1" y="1" width="846" height="498" rx="20" fill="none" stroke="#4b3c2d" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="24" y="34" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="600" fill="#bba994" text-anchor="start">Your machine</text>
+<rect x="24" y="56" width="238" height="416" rx="12" fill="#231b14" stroke="#4b3c2d" stroke-width="1.25"/>
+<text x="143" y="90" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="20" font-weight="700" fill="#f6ecdf" text-anchor="middle">Your agents</text>
+<rect x="42" y="108" width="202" height="34" rx="8" fill="#17120d" stroke="none" stroke-width="0"/>
+<text x="143" y="131" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#f6ecdf" text-anchor="middle">Claude Code · Desktop</text>
+<rect x="42" y="152" width="202" height="34" rx="8" fill="#17120d" stroke="none" stroke-width="0"/>
+<text x="143" y="175" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#f6ecdf" text-anchor="middle">Codex · OpenCode</text>
+<rect x="42" y="196" width="202" height="34" rx="8" fill="#17120d" stroke="none" stroke-width="0"/>
+<text x="143" y="219" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#f6ecdf" text-anchor="middle">Gemini CLI · Cursor</text>
+<rect x="42" y="240" width="202" height="34" rx="8" fill="#17120d" stroke="none" stroke-width="0"/>
+<text x="143" y="263" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#f6ecdf" text-anchor="middle">VS Code</text>
+<rect x="42" y="284" width="202" height="34" rx="8" fill="#17120d" stroke="none" stroke-width="0"/>
+<text x="143" y="307" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#f6ecdf" text-anchor="middle">Hermes · OpenClaw</text>
+<rect x="42" y="328" width="202" height="34" rx="8" fill="#17120d" stroke="none" stroke-width="0"/>
+<text x="143" y="351" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#f6ecdf" text-anchor="middle">Open WebUI</text>
+<rect x="42" y="372" width="202" height="34" rx="8" fill="#17120d" stroke="none" stroke-width="0"/>
+<text x="143" y="395" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#f6ecdf" text-anchor="middle">LangChain</text>
+<rect x="42" y="416" width="202" height="34" rx="8" fill="#17120d" stroke="none" stroke-width="0"/>
+<text x="143" y="439" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#f6ecdf" text-anchor="middle">your own</text>
+<text x="324" y="139" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#bba994" text-anchor="middle">MCP</text>
+<path d="M272 150L376 150" stroke="#bba994" stroke-width="2" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="324" y="211" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#bba994" text-anchor="middle">SearXNG</text>
+<path d="M272 222L376 222" stroke="#bba994" stroke-width="2" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="324" y="283" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#bba994" text-anchor="middle">Firecrawl</text>
+<path d="M272 294L376 294" stroke="#bba994" stroke-width="2" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="324" y="355" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="600" fill="#bba994" text-anchor="middle">HTTP</text>
+<path d="M272 366L376 366" stroke="#bba994" stroke-width="2" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="386" y="56" width="438" height="416" rx="16" fill="#2d2015" stroke="#e59a50" stroke-width="2"/>
+<text x="605" y="90" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#f6ecdf" text-anchor="middle">Miga</text>
+<rect x="406" y="108" width="398" height="104" rx="12" fill="#231b14" stroke="#4b3c2d" stroke-width="1.25"/>
+<text x="426" y="142" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f6ecdf" text-anchor="start">1  Search</text>
+<text x="426" y="170" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bba994" text-anchor="start">each engine at its own pace, to avoid blocks;</text>
+<text x="426" y="192" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bba994" text-anchor="start">answers are remembered for 24 hours</text>
+<rect x="406" y="226" width="398" height="104" rx="12" fill="#231b14" stroke="#4b3c2d" stroke-width="1.25"/>
+<text x="426" y="260" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f6ecdf" text-anchor="start">2  Read</text>
+<text x="426" y="288" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bba994" text-anchor="start">the first pages and PDFs, as clean text, with</text>
+<text x="426" y="310" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bba994" text-anchor="start">only the passages that match the question</text>
+<rect x="406" y="344" width="398" height="104" rx="12" fill="#231b14" stroke="#4b3c2d" stroke-width="1.25"/>
+<text x="426" y="378" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f6ecdf" text-anchor="start">3  Check</text>
+<text x="426" y="406" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bba994" text-anchor="start">is this really the page? If not, the agent gets</text>
+<text x="426" y="428" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bba994" text-anchor="start">the reason instead of a wrong page</text>
+<rect x="936" y="56" width="240" height="196" rx="12" fill="#231b14" stroke="#4b3c2d" stroke-width="1.25"/>
+<text x="1056" y="90" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="20" font-weight="700" fill="#f6ecdf" text-anchor="middle">Search engines</text>
+<text x="1056" y="124" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#bba994" text-anchor="middle">Yahoo</text>
+<text x="1056" y="157" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#bba994" text-anchor="middle">Yandex</text>
+<text x="1056" y="190" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#bba994" text-anchor="middle">DuckDuckGo</text>
+<text x="1056" y="223" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#bba994" text-anchor="middle">Brave</text>
+<rect x="936" y="276" width="240" height="196" rx="12" fill="#231b14" stroke="#4b3c2d" stroke-width="1.25"/>
+<text x="1056" y="310" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="20" font-weight="700" fill="#f6ecdf" text-anchor="middle">Web pages</text>
+<text x="1056" y="344" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#bba994" text-anchor="middle">articles, docs</text>
+<text x="1056" y="377" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#bba994" text-anchor="middle">forums</text>
+<text x="1056" y="410" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#bba994" text-anchor="middle">PDFs</text>
+<text x="1056" y="443" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#bba994" text-anchor="middle">posts on X</text>
+<path d="M830 160L928 160" stroke="#bba994" stroke-width="2" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M830 370L928 370" stroke="#bba994" stroke-width="2" fill="none" marker-end="url(#a)" marker-start="url(#a)"/></svg>

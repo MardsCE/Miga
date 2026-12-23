@@ -5,7 +5,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 b=$1 t=$2 n=$3 first=1; shift 3
-for r in ${VARIANTS:-ddgs searxng-same search-stack search-stack-pages no-search}; do
+for r in ${VARIANTS:-ddgs searxng-same miga miga-pages no-search}; do
   [ -n "$first" ] || sleep "${PAUSE:-300}"
   first=
   s=$(date +%s); evals/agent.sh "$b" "$t" "$n" "$r" "$@"; echo "$r exit=$? $(($(date +%s) - s))s"

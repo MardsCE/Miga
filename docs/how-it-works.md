@@ -1,6 +1,6 @@
 # How it searches and how it reads
 
-## Search (`search_stack/search.py`)
+## Search (`miga/search.py`)
 SearXNG sends every query to every engine and does not cache results, which gets a home connection blocked quickly.
 This service sits in front of it and adds:
 
@@ -47,7 +47,7 @@ for an API key. Wikipedia and Wikidata require a public contact address that Wik
 Your network may differ: `evals/probe.py` repeats this test, and `ENGINES` in `.env` picks the engines. The SearXNG image is
 pinned by digest; after updating it, run the probe again.
 
-## Reading (`search_stack/reader.py`, `extract.py`, `passages.py`)
+## Reading (`miga/reader.py`, `extract.py`, `passages.py`)
 1. **Download** over HTTP/2 with an honest User-Agent. Of 352 pages from real searches, 127 answered 403 over HTTP/1.1 and
    61 of those opened with HTTP/2. Most of the rest are Cloudflare challenges, which it does not try to get around.
 2. **Extract**: HTML to Markdown with trafilatura, PDF with pypdf, in separate processes with time and memory limits. Data
@@ -128,6 +128,8 @@ them.
 | `GET /read?url=` | `doubt` says when the page may not be complete. Optional: `query`, `max_chars` (12000), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
 | `POST /read` | `{"urls": [...]}`, up to 10 at once |
 | `/mcp` | Tools `web_search` and `web_read` (streamable HTTP) |
+| `POST /v2/scrape`, `/v2/search` (and `/v1`) | For programs written for Firecrawl: Markdown only; any key ([more](connect.md#anything-that-takes-a-firecrawl-address)) |
 | `GET /health` | 503 when it can no longer search; details per engine |
+| `GET /` | The same for people, and the addresses to give to an agent. With `q=` it searches, like SearXNG |
 
 Not supported from SearXNG's API: HTML output and categories other than `general` (images, news, videos...). Both return 400.

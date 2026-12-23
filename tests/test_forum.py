@@ -1,6 +1,6 @@
 import unittest
 
-from search_stack.extract import extract
+from miga.extract import extract
 
 LONG = "The engine runs for ten minutes and then dies, whatever the weather is, and the fuel is new. " * 4
 

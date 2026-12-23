@@ -7,9 +7,9 @@ import httpx
 import uvicorn
 from mcp import Client
 
-from search_stack.reader import Reader
-from search_stack.search import Cache, Scheduler, Search
-from search_stack.server import Service, show_page
+from miga.reader import Reader
+from miga.search import Cache, Scheduler, Search
+from miga.server import Service, show_page
 from tests.test_reader import PAGE, reply
 
 

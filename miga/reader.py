@@ -180,7 +180,7 @@ class Workers:
         for i in range(n):
             self.free.put_nowait(i)
         self.context = multiprocessing.get_context("forkserver")
-        self.context.set_forkserver_preload(["search_stack.extract"])      # new processes start with the parsers loaded
+        self.context.set_forkserver_preload(["miga.extract"])      # new processes start with the parsers loaded
 
     async def run(self, fn, *args, timeout):
         slot = await self.free.get()
@@ -239,6 +239,16 @@ class Turns:
 
 
 # ── Reader ────────────────────────────────────────────────────────────────────
+
+def caveats(d):
+    """What whoever gets this page has to know to not take it for more than it is."""
+    notes = [f"Archived copy from {d['archived']}; the live page failed: {d['live_error']}"] if d.get("archived") else []
+    if d.get("doubt"):
+        notes.append(d["doubt"])
+    if d["truncated"]:
+        notes.append("The document is larger than the reader's limit; its end is missing.")
+    return notes
+
 
 class Reader:
     def __init__(self, cache, http=None, archive=ARCHIVE, workers=None, reddit=REDDIT):

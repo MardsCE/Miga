@@ -1,6 +1,6 @@
 import unittest
 
-from search_stack.related import DOUBTFUL, closest
+from miga.related import DOUBTFUL, closest
 
 
 def of(query, title, content="", url="https://site.example/a"):

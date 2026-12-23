@@ -3,8 +3,8 @@ import unittest
 import urllib.parse
 from unittest import mock
 
-from search_stack import reader as r
-from search_stack import social as s
+from miga import reader as r
+from miga import social as s
 from tests.test_reader import PAGE, Base, reply
 
 LINK = "https://www.reddit.com/r/boats/comments/abc123/leaking_hull/"

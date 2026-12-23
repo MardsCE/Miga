@@ -3,7 +3,7 @@ import importlib.util
 import unittest
 from pathlib import Path
 
-from search_stack.extract import extract
+from miga.extract import extract
 
 spec = importlib.util.spec_from_file_location("trust_pages", Path(__file__).parent.parent / "evals" / "trust_pages.py")
 trust_pages = importlib.util.module_from_spec(spec)

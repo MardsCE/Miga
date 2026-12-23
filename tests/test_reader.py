@@ -8,10 +8,10 @@ from unittest import mock
 import h2.exceptions
 import httpx
 
-from search_stack import extract as x
-from search_stack import passages as p
-from search_stack import reader as r
-from search_stack.search import Cache
+from miga import extract as x
+from miga import passages as p
+from miga import reader as r
+from miga.search import Cache
 
 PARAGRAPH = "<p>" + "The perceptron was introduced by Frank Rosenblatt in 1957 at Cornell. " * 6 + "</p>"
 PAGE = f"<html><head><title>Perceptron</title></head><body><nav><a href=/a>Jump to menu</a></nav><article><h1>Perceptron</h1>{PARAGRAPH}</article></body></html>"

@@ -11,7 +11,7 @@ import statistics
 import sys
 from pathlib import Path
 
-ORDER = ["no-search", "searxng", "searxng-same", "wigolo", "ddgs", "search-stack", "search-stack-pages"]
+ORDER = ["no-search", "searxng", "searxng-same", "wigolo", "ddgs", "miga", "miga-pages"]
 
 
 def wilson(k, n, z=1.96):
@@ -52,7 +52,7 @@ def raw(d):
 
 def main():
     args = [a for a in sys.argv[1:] if a != "--markdown"]
-    bench, tag, base = args[0], args[1], args[2] if len(args) > 2 else "search-stack"
+    bench, tag, base = args[0], args[1], args[2] if len(args) > 2 else "miga"
     root = Path(__file__).resolve().parent.parent / "runs" / bench
     grades, rows = {}, {}
     for r in ORDER:

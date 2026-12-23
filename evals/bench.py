@@ -2,10 +2,10 @@
 """Run the brave-search-evals harness against this stack and its rivals, without modifying the harness clone.
 
 Takes the same arguments as the harness's run.py and adds these --retriever values:
-  search-stack         this service, snippets only (BASE, by default http://127.0.0.1:8890)
-  search-stack-pages   this service, also reading the first pages and adding the passages that match the query
+  miga                 this service, snippets only (BASE, by default http://127.0.0.1:8890)
+  miga-pages           this service, also reading the first pages and adding the passages that match the query
   searxng              SearXNG as it installs (evals/rivals.sh)
-  searxng-same         SearXNG with only the engines search-stack uses, no layer of ours in front
+  searxng-same         SearXNG with only the engines Miga uses, no layer of ours in front
   ddgs                 the ddgs library, which several agents use to search without a key
   wigolo               another local search server for agents, reading 3 pages (its maximum)
   no-search            control: no results ever. Whatever it gets right, the model knew by heart
@@ -59,8 +59,8 @@ class Local(Retriever):
         return [h for h in hits if not is_leak(h.url, f"{h.title} {h.text}")][:MAX_RESULTS]
 
 
-class SearchStack(Local):
-    name = "search-stack"
+class Miga(Local):
+    name = "miga"
     endpoint = os.environ.get("BASE", "http://127.0.0.1:8890").rstrip("/") + "/search"
     extra = {}
 
@@ -70,7 +70,7 @@ class SearchStack(Local):
     def provenance(self):
         # Code and configuration decide the score, so the manifest must tell one version from another.
         h, root = hashlib.sha256(), HERE.parent
-        for f in [root / "searxng/settings.yml", root / "compose.yml", *sorted((root / "search_stack").glob("*.py"))]:
+        for f in [root / "searxng/settings.yml", root / "compose.yml", *sorted((root / "miga").glob("*.py"))]:
             h.update(f.read_bytes())
         return {**super().provenance(), "stack_sha256": h.hexdigest()[:16]}
 
@@ -80,8 +80,8 @@ class SearchStack(Local):
                            for r in data["results"]])
 
 
-class SearchStackPages(SearchStack):
-    name = "search-stack-pages"
+class MigaPages(Miga):
+    name = "miga-pages"
     extra = {"passages": 6}
 
 
@@ -154,7 +154,7 @@ class NoSearch(Local):
         return Outcome(query, [Hit(url="about:blank", title="No results", snippets=["The search returned nothing."])])
 
 
-REGISTRY.update({c.name: c for c in (SearchStack, SearchStackPages, SearXNG, SearXNGSame, Wigolo, Ddgs, NoSearch)})
+REGISTRY.update({c.name: c for c in (Miga, MigaPages, SearXNG, SearXNGSame, Wigolo, Ddgs, NoSearch)})
 
 
 def with_questions(load_bench):

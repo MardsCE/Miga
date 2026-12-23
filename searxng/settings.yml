@@ -1,11 +1,11 @@
-# SearXNG runs behind search_stack and is reachable only from it. These engines passed the probe in
-# docs/how-it-works.md. Pacing, cooldowns and the cache live in search_stack/search.py.
+# SearXNG runs behind Miga and is reachable only from it. These engines passed the probe in
+# docs/how-it-works.md. Pacing, cooldowns and the cache live in miga/search.py.
 use_default_settings:
   engines:
     keep_only: [yahoo, yandex, duckduckgo, brave]
 
 general:
-  instance_name: search-stack
+  instance_name: Miga
   enable_metrics: true
 
 server:
