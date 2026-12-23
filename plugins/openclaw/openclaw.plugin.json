@@ -1,0 +1,21 @@
+{
+  "id": "search-stack",
+  "name": "search-stack",
+  "description": "Local web search and page reading, no API keys. Needs the search-stack service running.",
+  "version": "0.1.0",
+  "categories": ["web"],
+  "contracts": {
+    "webSearchProviders": ["search-stack"],
+    "tools": ["local_web_search", "local_web_read"]
+  },
+  "uiHints": {
+    "baseUrl": { "label": "search-stack URL", "placeholder": "http://127.0.0.1:8890" }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "baseUrl": { "type": "string" }
+    }
+  }
+}

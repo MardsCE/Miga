@@ -1,0 +1,111 @@
+# How it searches and how it reads
+
+## Search (`search_stack/search.py`)
+SearXNG sends every query to every engine and does not cache results, which gets a home connection blocked quickly.
+This service sits in front of it and adds:
+
+- **A pace per engine** (`PACE`): Yandex every 1 s, Yahoo every 2 s, DuckDuckGo every 15 s, Brave every 45 s. Each query
+  goes to the engines that are free. If only one is, it waits up to 1.5 s for a second; if none is, up to 20 s.
+- **Rest after a failure, depending on the failure** (`COOLDOWN`), doubling each time it happens again:
+
+  | failure | first rest | longest |
+  |---|---|---|
+  | network (timeout, DNS) | 10 s | 1 min |
+  | other error | 1 min | 15 min |
+  | block (CAPTCHA, 403, 429) | 3 min | 1 h |
+
+  Rests survive a restart. If the first round brings nothing, a second one tries the remaining engines.
+- **A cache** (SQLite, 24 h; `CACHE_HOURS`). Empty answers are not stored. Identical queries at the same moment go out once.
+- **503 with the reason when the engines failed.** "They blocked us" is not "there is nothing about this"; the latter is
+  still a 200 with no results.
+- **400 for an engine that does not exist.** SearXNG silently queries all of them instead.
+- **`coverage`** in `/health`: how much of the query shows up in the results. Near 0 means junk that looks like success.
+
+### Why these four engines
+Probe of 22 Dec 2026, 15 SimpleQA Verified questions, from one home connection:
+
+| engine | with results | answer in the snippets | decision |
+|---|---|---|---|
+| yahoo | 15/15 | 12 | base |
+| yandex | 15/15 | 7 | base (13 pages that publish the benchmark were discarded) |
+| duckduckgo | 7/15 | 7 | occasional: CAPTCHA at a high pace |
+| brave | 3/15 | 3 | occasional: 429 very soon |
+| seznam, fynd, purili | 12–15/15 | 1 | out |
+| bing | 11/15 | 0 | out: does not block, but returns unrelated results |
+| mojeek | 0/15 | 0 | out: access denied from the first query |
+
+In an earlier pass of 10 questions google, qwant, startpage, yep, gmx and 14 others also returned nothing. Marginalia asks
+for an API key. Wikipedia and Wikidata require a public contact address that Wikimedia receives.
+
+Your network may differ: `evals/probe.py` repeats this test, and `ENGINES` in `.env` picks the engines. The SearXNG image is
+pinned by digest; after updating it, run the probe again.
+
+## Reading (`search_stack/reader.py`, `extract.py`, `passages.py`)
+1. **Download** over HTTP/2 with an honest User-Agent. Of 352 pages from real searches, 127 answered 403 over HTTP/1.1 and
+   61 of those opened with HTTP/2. Most of the rest are Cloudflare challenges, which it does not try to get around.
+2. **Extract**: HTML to Markdown with trafilatura, PDF with pypdf, in separate processes with time and memory limits. Data
+   tables are kept, with the lists inside their cells. Text a visitor cannot see is dropped: it is where instructions for an
+   agent are usually planted.
+3. **Select**: given a query, it returns only the passages that match it (BM25), each with its heading. A table that
+   matches is returned whole up to 4,000 characters; in longer ones, every piece repeats the header row.
+4. **Fall back**, only with `ARCHIVE=1`, to the Internet Archive when a page is blocked or gone, and say so, with the date of
+   the copy. It is off by default because it tells a third party what is being read. It takes several seconds, so it never
+   happens while searching. URLs with a query string are never sent there, because they may carry private data.
+
+A search that reads pages opens the first 6 and gives them 5 seconds in all; one that fails gives its place to the next result.
+It skips video and social sites, and for 6 hours any site that refused twice. Pages are cached for up to 6 h (`fresh` skips the cache).
+
+It does not consult `robots.txt`: it opens single pages that somebody asked for, it does not crawl.
+
+### Is it really the page?
+Servers often answer "200, all good" with something else: a bot check, a login form, a "page not found", or the menus of an app
+whose content never loaded. `doubt.py` takes out the phrases those pages are made of; if no real sentence is left, the read fails
+with the reason. A page that only talks about CAPTCHAs still has its own text, so it passes. If only menus arrived, or the page says
+that it is a preview for subscribers, the text is returned with a warning (`doubt` in the JSON).
+
+On 522 real pages that were not used to write the rules, it refused or doubted 36. One of those was a good article (fixed since), and
+about three bad pages still got through. [evals/trust.py](../evals/trust.py) compares this with other tools.
+Not solved: replies in some forums are lost when a page is cleaned.
+
+### Reddit and X
+**Reddit is switched off.** It closed its public RSS feeds in November 2026, its normal pages turn programs away, and its `robots.txt`
+excludes them from everything. So nothing is requested from `reddit.com`, `redd.it`, `redditmedia.com` or `redditstatic.com`: not the
+page, not its embed version, not a copy in the Internet Archive, and not when another site redirects there. Reading one of those links
+fails and says why. Snippets of its posts still arrive from the search engines, because those do not come from Reddit.
+[tests/test_reddit_off.py](../tests/test_reddit_off.py) checks that no request leaves.
+
+The reader for it is kept (`social.py`), in case Reddit lets programs in again. It uses the page Reddit publishes for embedding posts
+elsewhere, and `REDDIT=1` in `.env` switches it on, on two conditions: its `robots.txt` is asked first and has to allow it, and a single
+refusal switches it off until the service is restarted. There is one request a minute at most.
+
+| | What arrives | What does not |
+|---|---|---|
+| X post (experimental) | its text, author and date | replies, threads, quoted posts, media, the end of long posts |
+| Reddit post or comment (off) | title, text, author, date, votes, number of replies | the replies themselves |
+| Reddit community (off) | about 24 posts, long ones cut, with their address | other orders, older posts, searches |
+
+If X refuses, it is left alone for the time it asks for, or 6 hours, and every read says so. No login, CAPTCHA or block is worked around.
+
+## Security
+A model that reads text from the internet chooses the URLs, so:
+- It only connects to public addresses, checked on the connection itself and on every redirect. Never `localhost` or the
+  home network.
+- Requests with an unknown `Host` or `Origin` are rejected, so that a page open in your browser cannot use the service.
+- The container runs unprivileged, read-only and with a memory limit.
+- Everything returned is marked as untrusted content. That helps the agent, but it does **not eliminate** prompt injection.
+- There is no password. By default only this machine can reach it.
+
+**Privacy.** There are no accounts or keys, but searches are not anonymous: the search engines and the sites it reads see your
+IP address, like with a browser. Searches and pages stay on your disk until they expire; `./install.sh remove --data` deletes
+them.
+
+## HTTP API
+| | |
+|---|---|
+| `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads the first N pages, 10 at most, and adds `passages` to each result) |
+| `GET /read?url=` | `doubt` says when the page may not be complete. Optional: `query`, `max_chars` (12000), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
+| `POST /read` | `{"urls": [...]}`, up to 10 at once |
+| `/mcp` | Tools `web_search` and `web_read` (streamable HTTP) |
+| `GET /health` | 503 when it can no longer search; details per engine |
+
+Not supported from SearXNG's API: HTML output and categories other than `general` (images, news, videos...). Both return 400.

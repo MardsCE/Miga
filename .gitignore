@@ -1,0 +1,7 @@
+.env
+.previous/
+.datasets/
+.harness/
+runs/
+__pycache__/
+.venv/

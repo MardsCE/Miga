@@ -1,0 +1,193 @@
+"""python -m unittest discover -t . tests   (no network)"""
+import threading
+import time
+import unittest
+
+from search_stack import search as s
+
+
+class Clock:
+    t = 1000.0
+    def __call__(self): return self.t
+    def sleep(self, n): self.t += n
+
+
+def results(*engines):
+    return [{"url": "http://x", "title": "rosenblatt award", "content": "", "engines": list(engines)}]
+
+
+def fine(engines):
+    return {"results": results(*engines), "unresponsive_engines": []}
+
+
+class SearchTest(unittest.TestCase):
+    def make(self, answer, pace=None, store=None):
+        self.clock, self.calls = Clock(), []
+        def query(q, engines, extra):
+            self.calls.append(engines)
+            return answer(engines)
+        self.scheduler = s.Scheduler(pace or {"a": 1, "b": 10}, self.clock, store)
+        return s.Search(self.scheduler, self.cache("searches", 3600), query, self.clock.sleep)
+
+    def cache(self, *a, **k):
+        c = s.Cache(":memory:", *a, **k)
+        self.addCleanup(c.close)
+        return c
+
+    def test_pace_per_engine(self):
+        x = self.make(fine)
+        for i in range(3):
+            x.search({"q": f"q{i}"})
+        self.assertEqual(self.calls, [["a", "b"], ["a"], ["a"]])
+        self.assertEqual(self.clock.t, 1002)       # waited for "a" twice, 1 s each
+
+    def test_waits_briefly_for_a_second_engine(self):
+        x = self.make(fine)
+        self.scheduler.engines["b"].free_at = self.clock.t + 1
+        x.search({"q": "x"})
+        self.assertEqual(self.calls, [["a", "b"]])
+
+    def test_cache_skips_empty_answers(self):
+        x = self.make(fine)
+        self.assertFalse(x.search({"q": "Hello  world"})["cached"])
+        self.assertTrue(x.search({"q": "hello world"})["cached"])
+        self.assertFalse(x.search({"q": "hello world", "language": "es"})["cached"])
+        x = self.make(lambda e: {"results": [], "unresponsive_engines": []})
+        x.search({"q": "x"})
+        self.assertFalse(x.search({"q": "x"})["cached"])
+
+    def test_cache_expires_and_stays_bounded(self):
+        c = self.cache("t", 60, max_rows=3)
+        c.put("old", 1, ttl=-1)
+        self.assertIsNone(c.get("old"))
+        for i in range(6):
+            c.purge_at = 0
+            c.put(str(i), i, ttl=100 + i)
+        self.assertEqual([c.get(str(i)) for i in range(6)], [None, None, None, 3, 4, 5])
+
+    def test_cooldown_depends_on_the_failure_and_grows(self):
+        for reason, first, second, longest in (("CAPTCHA", 180, 360, 3600), ("HTTP error", 60, 180, 3600), ("timeout", 10, 180, 3600)):
+            with self.subTest(reason):
+                x = self.make(lambda e: {"results": results("a"), "unresponsive_engines": [["b", reason]] if "b" in e else []})
+                b = self.scheduler.engines["b"]
+                for i, rest in enumerate((first, second)):
+                    x.search({"q": str(i)})
+                    self.assertEqual(b.free_at, self.clock.t + rest)
+                    self.clock.t += rest + 1
+                for i in range(8):
+                    self.clock.t += 4000
+                    x.search({"q": f"z{i}"})
+                self.assertEqual(b.free_at, self.clock.t + longest)
+                self.assertTrue(x.health()["ok"])      # "a" still serves
+
+    def fail(self, scheduler, clock, times, everyone=False):
+        for _ in range(times):
+            used, _ = scheduler.take(["a", "b"])
+            scheduler.record(used, [] if everyone else [{"url": "u", "engines": ["a"]}],
+                             {n: "timeout" for n in used if everyone or n == "b"}, "q")
+            clock[0] += 4000
+
+    def test_our_own_network_failing_is_not_a_block(self):
+        t = [0.0]
+        for everyone, longest in ((True, 60), (False, 3600)):
+            sch = s.Scheduler({"a": 1, "b": 1}, clock=lambda: t[0])
+            self.fail(sch, t, 12, everyone)
+            self.assertEqual(sch.engines["b"].free_at, t[0] - 4000 + longest)
+
+    def test_a_block_slows_the_engine_down_and_success_speeds_it_up_again(self):
+        t, store = [0.0], self.cache("cooldowns", 7200)
+        sch = s.Scheduler({"a": 1, "b": 2}, clock=lambda: t[0], store=store)
+        self.fail(sch, t, 3)                                      # the first failure may be a hiccup
+        self.assertEqual(sch.engines["b"].slowdown, 4)
+        self.assertEqual(s.Scheduler({"b": 2}, store=store).engines["b"].slowdown, 4)
+        sch.take(["b"])
+        self.assertEqual(sch.engines["b"].free_at, t[0] + 8)
+        for _ in range(60):
+            sch.record(["b"], [{"url": "u", "engines": ["b"]}], {}, "q")
+        self.assertEqual(sch.engines["b"].slowdown, 1)
+
+    def test_searches_already_on_their_way_do_not_count_twice(self):
+        sch = s.Scheduler({"a": 1, "b": 1}, clock=lambda: 0.0)
+        sch.take(["a", "b"])
+        for _ in range(3):
+            sch.record(["a", "b"], [{"url": "u", "engines": ["a"]}], {"b": "CAPTCHA"}, "q")
+        self.assertEqual(sch.engines["b"].failures, 1)
+
+    def test_suspended_is_not_a_new_failure(self):
+        x = self.make(lambda e: {"results": results("a"), "unresponsive_engines": [["b", "Suspended: CAPTCHA"]]})
+        x.search({"q": "x"})
+        b = self.scheduler.engines["b"]
+        self.assertEqual((b.failures, b.free_at), (0, self.clock.t + 60))
+
+    def test_cooldown_survives_a_restart(self):
+        store = self.cache("cooldowns", 7200)
+        x = self.make(lambda e: {"results": results("a"), "unresponsive_engines": [["b", "CAPTCHA"]]}, store=store)
+        x.search({"q": "x"})
+        again = s.Scheduler({"a": 1, "b": 10}, self.clock, store).status()
+        self.assertFalse(again["b"]["available"])
+        self.assertAlmostEqual(again["b"]["cooldown_s"], 180, delta=2)
+        self.assertTrue(again["a"]["available"])
+
+    def test_second_round(self):
+        x = self.make(lambda e: fine(e) if "b" in e else {"results": [], "unresponsive_engines": [["a", "timeout"]]})
+        self.scheduler.engines["b"].free_at = self.clock.t + 5
+        d = x.search({"q": "x"})
+        self.assertEqual(self.calls, [["a"], ["b"]])
+        self.assertTrue(d["results"])
+        self.assertEqual(d["unresponsive_engines"], [["a", "timeout"]])
+
+    def test_everything_blocked(self):
+        x = self.make(lambda e: {"results": [], "unresponsive_engines": [[n, "too many requests"] for n in e]})
+        x.search({"q": "x"})
+        self.assertFalse(x.health()["ok"])
+        before = len(self.calls)
+        d = x.search({"q": "y"})
+        self.assertIn("too many requests", s.outage(d))     # still says why, not just "resting"
+        self.assertEqual(len(self.calls), before)           # does not insist while engines rest
+
+    def test_a_short_network_drop_is_forgiven_quickly(self):
+        down = [True]
+        x = self.make(lambda e: {"results": [], "unresponsive_engines": [[n, "timeout"] for n in e]} if down[0] else fine(e))
+        for i in range(20):
+            x.search({"q": f"off{i}"})
+            self.clock.t += 60
+        down[0] = False
+        self.clock.t += 61
+        self.assertTrue(x.search({"q": "back"})["results"])
+
+    def test_outage_is_not_an_empty_answer(self):
+        self.assertIn("CAPTCHA", s.outage({"results": [], "unresponsive_engines": [["a", "CAPTCHA"]]}))
+        self.assertIsNone(s.outage({"results": [], "unresponsive_engines": []}))
+        self.assertIsNone(s.outage({"results": results("a"), "unresponsive_engines": [["b", "429"]]}))
+
+    def test_searxng_down_does_not_punish_engines(self):
+        def broken(e): raise OSError("refused")
+        x = self.make(broken)
+        self.assertIn("searxng", x.search({"q": "x"})["unresponsive_engines"][0][1])
+        self.assertEqual(self.scheduler.engines["a"].failures, 0)
+
+    def test_bad_requests(self):
+        for p in ({"q": " "}, {"q": "x", "engines": "a,wikipedia"}, {"q": "x", "format": "html"}, {"q": "x", "categories": "images"}):
+            with self.assertRaises(s.BadRequest, msg=p):
+                self.make(fine).search(p)
+
+    def test_identical_searches_go_out_once(self):
+        def slow(e):
+            time.sleep(0.05)
+            return fine(e)
+        x = self.make(slow)
+        threads = [threading.Thread(target=x.search, args=({"q": "x"},)) for _ in range(8)]
+        [t.start() for t in threads]; [t.join() for t in threads]
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(x.in_flight, {})
+
+    def test_coverage_exposes_junk(self):
+        q = "Who received the IEEE Frank Rosenblatt Award"
+        junk = [{"title": "RECEIVED definition", "content": "past tense of receive"}]
+        good = [{"title": "IEEE Frank Rosenblatt Award", "content": "received by"}]
+        self.assertLess(s.coverage(q, junk), 0.3)
+        self.assertEqual(s.coverage(q, good), 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

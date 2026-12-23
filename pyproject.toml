@@ -1,0 +1,20 @@
+[project]
+name = "search-stack"
+version = "0.1.0"
+description = "Self-hosted web search and page reading for AI agents"
+license = "MIT"
+requires-python = ">=3.14"
+dependencies = [
+  "httpx[http2]==0.29.0",
+  "httpcore==1.0.9",
+  "lxml==6.2.1",
+  "mcp==2.4.0",
+  "pydantic==2.14.4",
+  "pypdf==7.4.2",
+  "starlette==1.11.2",
+  "trafilatura==2.4.0",
+  "uvicorn==0.58.0",
+]
+
+[tool.uv]
+package = false

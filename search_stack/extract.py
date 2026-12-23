@@ -1,0 +1,158 @@
+"""Bytes to clean text. Runs in worker processes, because it parses content nobody has vetted."""
+import ctypes
+import io
+import json
+import re
+import resource
+import warnings
+
+warnings.filterwarnings("ignore", message="SOCKS support in urllib3")       # trafilatura can download pages too; here it never does
+import trafilatura
+from lxml import etree, html
+from pypdf import PdfReader
+
+from . import doubt
+
+MAX_TEXT = 500_000
+MAX_PDF_PAGES = 200
+WORKER_MEMORY = 1536 << 20
+
+# With this much code and hardly any text, the content was meant to arrive later.
+APP_CODE = 20_000       # characters of inline scripts
+APP_FILES = 5           # script files
+MENUS = "Only menus or labels arrived. The content of this page probably needs JavaScript, which is not run here."
+PREVIEW = "The site only shows part of this page without an account or a subscription."
+
+# Tables that lay out or navigate instead of holding data.
+LAYOUT_TABLE = re.compile(r"navbox|sidebar|metadata|mbox|presentation", re.I)
+
+# Text a visitor does not see is the usual place to plant instructions for an agent.
+HIDDEN_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|(?<![-\w])opacity\s*:\s*0(\.0+)?\s*(;|!|$)|"
+                          r"font-size\s*:\s*0(\.0+)?(px|r?em|%|pt)?\s*(;|!|$)|(left|top|text-indent)\s*:\s*-\d{4,}", re.I)
+MOSTLY_HIDDEN = 0.2     # above this share, it is a page that JavaScript reveals, not a trick
+INVISIBLE = re.compile("[\U000e0000-\U000e007f\u202a-\u202e\u2066-\u2069]")     # Unicode tags and direction overrides
+
+try:
+    TRIM = ctypes.CDLL("libc.so.6").malloc_trim
+except (OSError, AttributeError):       # not glibc
+    TRIM = None
+
+
+def limit_memory():
+    resource.setrlimit(resource.RLIMIT_AS, (WORKER_MEMORY, WORKER_MEMORY))
+
+
+def extract(body, content_type, url):
+    """{title, text, type, truncated, doubt}. Raises ValueError when there is no text to extract, or it is not the page's."""
+    try:
+        return _extract(body, content_type, url)
+    finally:
+        if TRIM:
+            TRIM(0)     # gives the memory of a large page back: 64 MB per process instead of 113 after 40 pages
+
+
+def _extract(body, content_type, url):
+    unsure = None
+    if "pdf" in content_type or body[:5] == b"%PDF-":
+        title, text, cut = _pdf(body)
+        kind = "pdf"
+    elif "html" in content_type or "xml" in content_type or (not content_type and b"<html" in body[:2000].lower()):
+        title, text, unsure = _html(body, url)
+        kind, cut = "html", False
+    else:
+        title, text, kind, cut = "", body.decode("utf-8", "replace"), "text", False
+        if "json" in content_type:
+            kind = "json"
+            try:
+                text = json.dumps(json.loads(text), ensure_ascii=False, indent=1)
+            except ValueError:
+                pass
+    text = INVISIBLE.sub("", text)
+    return {"title": title, "text": text[:MAX_TEXT], "type": kind, "truncated": cut or len(text) > MAX_TEXT, "doubt": unsure}
+
+
+def _size(e):
+    return sum(len(t.strip()) for t in e.xpath(".//text()[not(parent::script or parent::style or parent::noscript)]"))
+
+
+def _load(body):
+    tree = trafilatura.load_html(body)
+    if tree is None:
+        return None
+    hidden, inside = [], set()
+    for e in tree.iter():
+        if e.getparent() in inside:
+            inside.add(e)
+        elif isinstance(e, html.HtmlElement) and e.tag not in ("html", "body", "script", "style") and (
+                e.get("hidden") is not None or HIDDEN_STYLE.search(e.get("style") or "")) and e.find(".//math") is None:
+            inside.add(e)
+            hidden.append(e)
+    if sum(map(_size, hidden)) <= MOSTLY_HIDDEN * _size(tree):
+        for e in hidden:
+            e.drop_tree()
+    return tree
+
+
+def _html(body, url):
+    tree = _load(body)
+    if tree is None:
+        raise ValueError("page is not readable HTML")
+    meta = trafilatura.extract_metadata(tree, default_url=url)
+    title = (meta and meta.title) or " ".join((tree.findtext(".//title") or "").split())
+    scripts = tree.xpath("//script")
+    app = sum(len(s.text or "") for s in scripts) > APP_CODE or sum(s.get("src") is not None for s in scripts) >= APP_FILES
+    visible = " ".join(tree.xpath("//body//text()[not(parent::script or parent::style or parent::noscript)]"))
+    _keep_data_tables(tree)
+    # extract, not bare_extraction: the latter returns empty text when asked for Markdown.
+    text = trafilatura.extract(tree, url=url, output_format="markdown", include_tables=True, include_comments=False) or ""
+    if len(text) < 250:
+        # Home pages, listings and product sheets are not "articles": their raw text beats nothing.
+        tree = _load(body)
+        for n in tree.xpath("//script|//style|//noscript|//svg|//template|//nav|//footer|//header|//form"):
+            if isinstance(n, html.HtmlElement):
+                n.drop_tree()
+        raw = "\n".join(t for t in (" ".join(x.split()) for x in tree.itertext()) if t)
+        text = raw if len(raw) > 2 * len(text) else text
+    if len(text) < 80:
+        raise ValueError("page has no readable text without running JavaScript")
+    if instead := doubt.not_the_page(title, text):
+        raise ValueError(f"the site answered with {instead} instead of the page")
+    if app and doubt.only_menus(text):
+        return title, text, MENUS
+    if doubt.preview(text, visible):
+        return title, text, PREVIEW
+    return title, text, None
+
+
+def _keep_data_tables(tree):
+    """Trafilatura drops long tables that are mostly links, which describes most "List of ..." tables, and loses the text of
+    a table or a list nested in a cell. Unlink the first kind and flatten the others."""
+    for t in list(tree.iter("table")):
+        if t.getparent() is None or LAYOUT_TABLE.search(f"{t.get('class')} {t.get('role')}"):
+            continue
+        for x in t.xpath(".//td//*[self::li or self::dt or self::dd] | .//th//li"):
+            x.tag, x.tail = "span", "; " + (x.tail or "")
+        for x in t.xpath(".//td//*[self::ul or self::ol or self::dl] | .//th//*[self::ul or self::ol]"):
+            x.tag, x.text = "span", "; " * (x.getparent().tag == "span") + (x.text or "")
+        if any(a.tag == "td" for a in t.iterancestors()):
+            for x in t.iter("tr", "td", "th", "tbody", "thead"):
+                x.tag, x.tail = "span", (x.tail or "") + " "
+            t.tag = "span"
+        elif t.find(".//th") is not None:
+            etree.strip_tags(t, "a")
+
+
+def _pdf(body):
+    r = PdfReader(io.BytesIO(body))
+    if r.is_encrypted and not r.decrypt(""):
+        raise ValueError("PDF is password-protected")
+    parts, total = [], 0
+    for i, page in enumerate(r.pages, 1):
+        if i > MAX_PDF_PAGES or total > MAX_TEXT:
+            break
+        if t := (page.extract_text() or "").strip():
+            parts.append(f"[page {i}]\n{t}")
+            total += len(t)
+    if total < 80:
+        raise ValueError("PDF has no text layer (probably scanned images)")
+    return str((r.metadata or {}).get("/Title") or ""), "\n\n".join(parts), len(r.pages) > MAX_PDF_PAGES

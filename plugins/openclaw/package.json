@@ -1,0 +1,10 @@
+{
+  "name": "search-stack",
+  "version": "0.1.0",
+  "description": "Local web search and page reading for OpenClaw, no API keys",
+  "license": "MIT",
+  "type": "module",
+  "openclaw": {
+    "extensions": ["./index.js"]
+  }
+}

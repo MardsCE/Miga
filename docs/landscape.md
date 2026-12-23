@@ -1,0 +1,51 @@
+# Local web search for agents: what exists
+
+22 Dec 2026. From reading the code and docs of each project, not from running them, unless it says otherwise. Things change
+fast; corrections are welcome.
+
+## How agents search
+| | Hermes | OpenClaw |
+|---|---|---|
+| Tools | `web_search`, `web_extract` | `web_search`, `web_fetch` |
+| Backends | 11, mostly paid APIs. Local or without a key: SearXNG, DDGS | APIs, plus SearXNG, DuckDuckGo (HTML), Ollama |
+| Nothing configured | rotates the free tiers of Exa, Parallel, Firecrawl and Keenable | depends on your credentials; keyless ones are chosen by hand |
+| Reading pages with SearXNG | no: it asks for another backend | separate, with `web_fetch` |
+| SearXNG with its engines blocked | **"success" with 0 results** ([#158597](https://github.com/NousResearch/hermes-agent/issues/158597)) | an error with the reason |
+
+In Hermes that "success" also keeps its own fallback from starting. It is the problem that started this project.
+
+## Similar projects
+| project | ★ | licence | search engines | when they are blocked | pace per engine | reads pages |
+|---|---|---|---|---|---|---|
+| [wigolo](https://github.com/KnockOutEZ/wigolo) | 5.7k | AGPL | Bing, DuckDuckGo, Wikipedia | error with reasons | 0.25–2 s | HTML, PDF, browser |
+| [ddgs](https://github.com/deedy5/ddgs) | 3.1k | MIT | seven, tried in turn | exception | no | basic |
+| [open-webSearch](https://github.com/Aas-ee/open-webSearch) | 2.0k | Apache | 12; Bing by default | success with a list of failures | no | HTML, browser |
+| [OpenSERP](https://github.com/karust/openserp) | 1.7k | MIT | six, in a real browser | error with a code | 60 a minute | HTML, PDF, browser |
+| [mcp-searxng](https://github.com/ihor-sokoliuk/mcp-searxng) | 1.4k | MIT | your SearXNG | error | no | HTML, PDF |
+| [free-search-mcp](https://github.com/sweetcornna/free-search-mcp) | 209 | MIT | Yahoo, DuckDuckGo, Bing and more | a note, not an error | about 1 s | HTML, PDF, Office |
+| [TinySearch](https://github.com/TinySuiteHQ/TinySearch) | 247 | MIT | its own, or a SearXNG | not checked | not checked | HTML, optional browser |
+| [siftdog](https://github.com/siftdog/siftdog) | 7 | MIT | SearXNG or APIs | error with reasons | no | HTML |
+| [RustXNG](https://github.com/RustXNG/RustXNG) | | AGPL | SearXNG's, rewritten in Rust; local Wikipedia | not checked | not checked | its own index |
+| [web-mcp](https://github.com/panuhen/web-mcp) | 1 | MIT | SearXNG, then a browser | empty success with a note | one for all | HTML, PDF, browser |
+| **search-stack** | | MIT | Yahoo, Yandex, DuckDuckGo, Brave through SearXNG | error with reasons | 1–45 s, one for each | HTML, PDF |
+
+**When another one suits you better**
+- You need pages that only work with JavaScript, or crawling: wigolo or OpenSERP.
+- You already run SearXNG and only want to connect it: mcp-searxng.
+- You want a Python library, not a service: ddgs.
+- You cannot run Docker: wigolo (npm) or free-search-mcp (one binary).
+
+**What this one adds**
+- It becomes the native search backend of Hermes and OpenClaw, not one more tool beside the built-in one.
+- It paces each engine separately, tens of seconds for the ones that block early.
+- It checks that what arrived is the page that was asked for, and there is a test of how often each tool gets that wrong:
+  [evals/README.md](../evals/README.md).
+- It is small: about 1,300 lines of Python, readable in an afternoon.
+
+Clear errors, protection against internal addresses, PDF reading and passage selection are common by now; they are not
+what sets it apart.
+
+## Measured and left out
+- **Reranking with a model.** On 107 queries, a small CPU model moved the answer into the first 5 results in 74 cases
+  instead of 70, at 162 ms per query. Too little for now.
+- **Wikipedia's own API** as a second source: it turned down about 85% of anonymous queries with a rate limit.
