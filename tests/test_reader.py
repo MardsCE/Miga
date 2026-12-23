@@ -263,6 +263,58 @@ class Limits(Base):
         self.assertEqual((info["read"], info["failed"]), (3, 2))
         self.assertEqual({n for n, r_ in enumerate(results) if "passages" in r_} - {2, 3, 4}, set())
 
+    def site(self, slow=(), broken=(), delay=30):
+        """A reader over many sites, p0.example.org and so on, of which some are slow or broken; and the hosts it asked."""
+        asked = []
+
+        async def answer(q):
+            n = int(q.url.host[1:].split(".")[0])
+            asked.append(n)
+            await asyncio.sleep(delay if n in slow else 0)
+            return reply("no", 404) if n in broken else reply(PAGE)
+        return self.reader(answer), asked
+
+    def results(self, n):
+        return [{"url": f"https://p{i}.example.org/"} for i in range(n)]
+
+    async def test_the_slowest_pages_do_not_decide_how_long_a_search_takes(self):
+        rd, asked = self.site(slow={1, 4, 6})
+        await rd.workers.warm()
+        results = self.results(12)
+        t = time.monotonic()
+        info = await rd.add_passages("perceptron", results, deadline=20)
+        self.assertLess(time.monotonic() - t, 5)
+        self.assertEqual((info["read"], info["failed"]), (5, 1))
+        self.assertEqual(sorted(asked), list(range(8)))         # two ahead, and no more
+        self.assertEqual({i for i, x in enumerate(results) if "passages" in x} - {0, 2, 3, 5, 7}, set())
+
+    async def test_pages_downloaded_ahead_take_the_place_of_those_that_fail(self):
+        rd, asked = self.site(broken={0, 2, 3})
+        info = await rd.add_passages("perceptron", self.results(12))
+        self.assertEqual((info["read"], info["failed"]), (6, 3))
+        self.assertEqual(sorted(asked), list(range(9)))         # only the third failure needed one more
+
+    async def test_when_few_pages_are_left_the_last_one_is_not_waited_for_until_the_end(self):
+        rd, _ = self.site(slow={2}, broken={3, 4})
+        await rd.workers.warm()
+        t = time.monotonic()
+        info = await rd.add_passages("perceptron", self.results(5), deadline=20)
+        self.assertLess(time.monotonic() - t, 5)
+        self.assertEqual(info["read"], 2)
+
+    async def test_pages_in_the_cache_do_not_cut_the_others_short(self):
+        rd, _ = self.site(slow={4, 5}, delay=0.2)
+        await rd.workers.warm()
+        await asyncio.gather(*(rd.page(x["url"]) for x in self.results(4)))
+        info = await rd.add_passages("perceptron", self.results(6))
+        self.assertEqual((info["read"], info["failed"]), (6, 0))
+
+    async def test_a_search_that_wants_one_page_reads_the_first(self):
+        rd, asked = self.site(slow={0}, delay=0.3)
+        results = self.results(3)
+        await rd.add_passages("perceptron", results, pages=1)
+        self.assertEqual((asked, "passages" in results[0]), ([0], True))
+
     async def test_reads_go_to_pages_that_can_be_read(self):
         asked = []
         def answer(q):

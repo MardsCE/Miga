@@ -46,6 +46,8 @@ MAX_HTML, MAX_PDF = 3_000_000, 25_000_000
 PER_SITE = 2
 ARCHIVED_TTL_S = 3600
 READER = 4                  # raise it when pages are read differently, so that those kept by an older version are read again
+SPARE = 3                   # a search downloads one page ahead for every 3 it wants: the slowest one no longer decides how long it takes
+ENOUGH, LAST_CALL_S = 2 / 3, 0.5    # once this share of the pages is in, the others get as long again as these took, and at least this long
 SEARCH_CHARS = 6000        # passages added to one search, all pages together
 
 # Pages with no text worth reading. They stay in the results; a search just does not spend a read on them.
@@ -441,17 +443,18 @@ class Reader:
                 "next_offset": end if end < len(text) else None}
 
     async def add_passages(self, query, results, pages=6, budget=SEARCH_CHARS, deadline=5.0):
-        """Reads the first `pages` results that can be read and adds `passages` to them. One that fails gives its place to the next.
+        """Reads `pages` of the first results and adds `passages` to them. A few more are downloaded ahead, in case one fails or is slow.
         Whatever does not arrive in time is left out."""
         t0 = time.monotonic()
+        end = t0 + deadline
         queue, running, read, failed = self._readable(results), {}, [], 0
 
         def start():
             if r := next(queue, None):
                 running[asyncio.create_task(self._page_or_none(r["url"]))] = r
-        for _ in range(pages):
+        for _ in range(pages + pages // SPARE):
             start()
-        while running and (left := t0 + deadline - time.monotonic()) > 0:
+        while running and len(read) < pages and (left := end - time.monotonic()) > 0:
             done, _ = await asyncio.wait(running, timeout=left, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
                 r = running.pop(t)
@@ -459,10 +462,16 @@ class Reader:
                     read.append((r, d))
                 else:
                     failed += 1
-                    start()
+                    if len(running) + len(read) < pages:
+                        start()
+            if read and len(read) >= ENOUGH * min(pages, len(read) + len(running)):
+                now = time.monotonic()
+                end = min(end, now + max(now - t0, LAST_CALL_S))
         for t in running:
             t.cancel()
         await asyncio.gather(*running, return_exceptions=True)
+        read = read[:pages]
+        failed += min(len(running), pages - len(read))
 
         def pick():
             pieces = [(r, d, p) for r, d in read for p in split(d["content"], d["title"])]
@@ -471,7 +480,7 @@ class Reader:
             r.setdefault("passages", []).append(text)
             if d.get("doubt"):
                 r["note"] = d["doubt"]
-        return {"read": len(read), "failed": failed + len(running), "seconds": round(time.monotonic() - t0, 2)}
+        return {"read": len(read), "failed": failed, "seconds": round(time.monotonic() - t0, 2)}
 
     def _readable(self, results):
         """The results worth a read, in order. From a site that takes slow visitors, only one, and only if it is its turn."""

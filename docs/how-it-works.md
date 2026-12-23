@@ -59,8 +59,9 @@ pinned by digest; after updating it, run the probe again.
    the copy. It is off by default because it tells a third party what is being read. It takes several seconds, so it never
    happens while searching. URLs with a query string are never sent there, because they may carry private data.
 
-A search that reads pages opens the first 6 and gives them 5 seconds in all; one that fails gives its place to the next result.
-It skips video and social sites, and for 6 hours any site that refused twice. Pages are cached for up to 6 h (`fresh` skips the cache).
+A search that reads pages wants 6 of the first results and downloads 8 at once, so that one that fails or is slow already has a substitute. With
+4 of them in, the rest get as long again as those took (half a second at least), and 5 seconds is the limit for all. What is missing by then is
+left out. It skips video and social sites, and for 6 hours any site that refused twice. Pages are cached for up to 6 h (`fresh` skips the cache).
 
 It does not consult `robots.txt`: it opens single pages that somebody asked for, it does not crawl.
 
@@ -162,7 +163,7 @@ them.
 ## HTTP API
 | | |
 |---|---|
-| `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads the first N pages, 10 at most, and adds `passages` to each result). `note` is what the agent should know about the results as a whole |
+| `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads N of the first pages, 10 at most, and adds `passages` to each result). `note` is what the agent should know about the results as a whole |
 | `GET /passages?q=` | The same, with `passages=6` and everything inside `content`, warnings included: for [programs that read nothing else](connect.md#anything-that-takes-a-searxng-address) |
 | `GET /read?url=` | `doubt` says when the page may not be complete, or not the one that was asked for. Optional: `query`, `max_chars` (12000), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
 | `POST /read` | `{"urls": [...]}`, up to 10 at once |
