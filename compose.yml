@@ -57,10 +57,12 @@ services:
             weight: 2        # ranked first: on traced queries it had the reference page in the top 10 more often than Yandex
           - name: yandex
             disabled: false
+            enable_http3: false     # over it nearly every search opened a new connection (0.4 s more), and at times one hung until its time ran out
           - name: duckduckgo
             disabled: false
           - name: brave
             disabled: false
+            enable_http3: false
     healthcheck:
       test: [CMD, wget, -qO-, "http://127.0.0.1:8080/healthz"]
       interval: 30s
@@ -96,7 +98,8 @@ services:
     mem_limit: 3g
     healthcheck:
       # Alive, not "getting results": restarting does not fix a block. /health reports that.
-      test: [CMD, .venv/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8890), 3)"]
+      # bash, because starting Python twice a minute was most of what the service used at rest.
+      test: [CMD, bash, -c, ": > /dev/tcp/127.0.0.1/8890"]
       interval: 30s
       timeout: 5s
       start_period: 20s
