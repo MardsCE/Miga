@@ -10,9 +10,10 @@ Se llama Miga porque sigue el rastro hasta la página que pidió tu agente y, si
 
 - **Busca** en Yahoo, Yandex, DuckDuckGo y Brave a través de SearXNG, con caché y un ritmo prudente, para evitar bloqueos.
 - **Lee** páginas y PDF como texto limpio. Cada búsqueda ya trae los fragmentos de las primeras páginas que tocan la pregunta.
-  Los papers de arXiv conservan sus tablas y fórmulas.
+  De arXiv toma la versión web de cada paper, que conserva las tablas y fórmulas que un PDF pierde.
 - **Si falla, lo dice.** Una comprobación de robots, un inicio de sesión o una página vacía llegan como error con el
-  motivo, no como si fueran la página. Alguna todavía se cuela: mira los [resultados](#resultados).
+  motivo, no como si fueran la página. Si de un paper solo llegó el resumen, avisa y, cuando la página lo indica, dice dónde está el PDF.
+  Alguna todavía se cuela: mira los [resultados](#resultados).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/check-dark.es.svg">
@@ -89,6 +90,8 @@ y por eso perdió menos páginas buenas. Y 7 contra 11 es una diferencia pequeñ
 - **Los buscadores pueden bloquearte.** Los consulta sin API, con cuidado, pero pueden cambiar o negarse, y puede ir contra sus condiciones de
   uso: revísalas antes de usarlo en un producto. Si fallan, el agente se entera; no recibe «0 resultados».
 - **No abre** páginas que necesitan JavaScript o protegidas por Cloudflare, y lo dice.
+- **Papers: sobre todo los abiertos.** Muchas editoriales no dejan entrar a programas (Elsevier, IEEE, ACM, Science), y lo dice. No busca una
+  copia en otro sitio. [Detalles](docs/how-it-works.md#papers)
 - **No le pide nada a Reddit,** cuyo `robots.txt` excluye a los programas. Los fragmentos que muestran los buscadores sí llegan. De X lee, como
   experimento, el texto de un solo mensaje. [Detalles](docs/how-it-works.md#reddit-and-x)
 - **Solo web general:** sin búsqueda de imágenes, noticias ni vídeos.

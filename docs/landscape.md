@@ -33,15 +33,17 @@ In Hermes that "success" also keeps its own fallback from starting. It is the pr
 - You need pages that only work with JavaScript, or crawling: wigolo or OpenSERP. On 100 real pages wigolo lost 13 good ones and this one 15.
 - You already run SearXNG and only want to connect it: mcp-searxng.
 - You want a Python library, not a service: ddgs.
+- You work mostly with papers: [arxiv-mcp-server](https://github.com/blazickjp/arxiv-mcp-server) keeps those of arXiv on disk and reads their
+  LaTeX, and [paper-search-mcp](https://github.com/openags/paper-search-mcp) searches several archives. This one only [reads them](how-it-works.md#papers).
 - You cannot run Docker: wigolo (npm) or free-search-mcp (one binary).
 
 **What this one adds**
 - It becomes the native search backend of Hermes and OpenClaw, not one more tool beside the built-in one.
 - It paces each engine separately, tens of seconds for the ones that block early.
 - It checks that what arrived is the page that was asked for, and there is a test of how often each tool gets that wrong:
-  [evals/README.md](../evals/README.md).
+  [evals/README.md](../evals/README.md). It also says when only the abstract of a paper arrived.
 - It speaks MCP, SearXNG and Firecrawl on one address, so most agents need no plugin: [connect.md](connect.md).
-- It is small: about 1,900 lines of Python, readable in an afternoon.
+- It is small: about 2,100 lines of Python, readable in an afternoon.
 
 Clear errors, protection against internal addresses, PDF reading and passage selection are common by now; they are not
 what sets it apart.

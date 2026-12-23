@@ -47,11 +47,11 @@ for an API key. Wikipedia and Wikidata require a public contact address that Wik
 Your network may differ: `evals/probe.py` repeats this test, and `MIGA_ENGINES` in `.env` picks the engines. The SearXNG image is
 pinned by digest; after updating it, run the probe again.
 
-## Reading (`miga/reader.py`, `extract.py`, `passages.py`)
+## Reading (`miga/reader.py`, `extract.py`, `papers.py`, `passages.py`)
 1. **Download** over HTTP/2 with an honest User-Agent. Of 352 pages from real searches, 127 answered 403 over HTTP/1.1 and
    61 of those opened with HTTP/2. Most of the rest are Cloudflare challenges, which it does not try to get around.
-2. **Extract**: HTML to Markdown with trafilatura, PDF with pypdf, in separate processes with time and memory limits. Data
-   tables are kept, with the lists inside their cells. Text a visitor cannot see is dropped: it is where instructions for an
+2. **Extract**: HTML to Markdown with trafilatura, PDF with pypdf, and arXiv's web versions with [our own code](#papers), in separate
+   processes with time and memory limits. Data tables are kept, with the lists inside their cells. Text a visitor cannot see is dropped: it is where instructions for an
    agent are usually planted.
 3. **Select**: given a query, it returns only the passages that match it (BM25), each with its heading. A table that
    matches is returned whole up to 4,000 characters; in longer ones, every piece repeats the header row.
@@ -67,8 +67,9 @@ It does not consult `robots.txt`: it opens single pages that somebody asked for,
 ### Is it really the page?
 Servers often answer "200, all good" with something else: a bot check, a login form, a "page not found", or the menus of an app
 whose content never loaded. `doubt.py` takes out the phrases those pages are made of; if no real sentence is left, the read fails
-with the reason. A page that only talks about CAPTCHAs still has its own text, so it passes. If only menus arrived, or the page says
-that it is a preview for subscribers, the text is returned with a warning (`doubt` in the JSON).
+with the reason. A page that only talks about CAPTCHAs still has its own text, so it passes. One wall, Anubis, explains itself in several
+paragraphs, so it is recognised by its script instead. If only menus arrived, the page says that it is a preview for subscribers, or there is
+little more than [the abstract of a paper](#papers), the text is returned with a warning (`doubt` in the JSON).
 
 On 522 real pages that were not used to write the rules, it refused or doubted 36. One of those was a good article (fixed since), and
 about three bad pages still got through. [evals/trust.py](../evals/trust.py) compares this with other tools.
@@ -90,15 +91,28 @@ rule was written looking only at the first group; the last detail, keeping the e
 Only the page asked for is read, not the rest of a long thread, and StackOverflow and some large forums refuse programs.
 
 ### Papers
+| address given to the reader | what comes back |
+|---|---|
+| `arxiv.org/pdf/…` or `arxiv.org/html/…` | the whole paper |
+| `arxiv.org/abs/…` | the abstract, with a warning and the address of the PDF |
+| `doi.org/…`, or the page of a publisher | the paper if it is open; otherwise the abstract with a warning, or an error with the reason |
+
+There is no separate search for papers: in six searches for a known one, the normal search had it first five times and second once. To search by author, by citations or in many archives at once, a server made for
+papers is better: [some of them](landscape.md#similar-projects).
+
 **arXiv.** The text of a PDF loses tables, formulas and exponents: 10²⁰ arrives as 1020. So `arxiv.org/pdf/…` is read from arXiv's own web
-version, `arxiv.org/html/…`, which keeps them (`papers.py`). The address of the answer says which one it was, and the text starts with its
-version and date. When there is no web version, or it came out incomplete, the PDF is read as before. Of 16 papers taken at random from
+version, `arxiv.org/html/…`, which keeps them (`papers.py`). It also keeps the authors, the captions, the footnotes and the references, and
+in a table every number keeps its headings. The address of the answer (`final_url`) says which one it was, and the version and date come next to the
+title. When there is no web version, or it came out incomplete, the PDF is read as before. Of 16 papers taken at random from
 2020 to 2026, 13 had one, with 95 to 99% of the words of the PDF; what was missing was mostly words broken by hyphens and numbers on the axes
 of figures.
 
 **An abstract is not the paper.** The page of a paper often has only the abstract and the references, and it looks fine. When there is
 little more than that, the text arrives with a warning and, if the page gives it, the address of the PDF. There is also a warning when a
 DOI leads to a page that never mentions it, such as a notice or a login.
+
+The sign is less than 3,000 characters of prose, leaving out the references. So a short letter or note that is whole gets the warning too: it says
+"probably".
 
 Checked with 83 DOIs that were not used to write the rules, except that the one for pages without the usual tags was added after seeing them.
 51 pages arrived. Before, 37 of them were handed over without a word; now:
@@ -111,7 +125,7 @@ Checked with 83 DOIs that were not used to write the rules, except that the one 
 | Bot checks, refused | 2 |
 | Abstract without a warning (it came in two languages) | 1 |
 
-Many publishers refuse programs altogether (Elsevier, IEEE, ACM, Science), and that is an error with the reason. It does not look for copies elsewhere.
+How it was done, and every DOI: [evals](../evals/README.md#papers). Many publishers refuse programs altogether (Elsevier, IEEE, ACM, Science), and that is an error with the reason. It does not look for copies elsewhere.
 
 ### Reddit and X
 **Reddit is switched off.** It closed its public RSS feeds in November 2026, its normal pages turn programs away, and its `robots.txt`
@@ -149,7 +163,7 @@ them.
 | | |
 |---|---|
 | `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads the first N pages, 10 at most, and adds `passages` to each result). `note` is what the agent should know about the results as a whole |
-| `GET /read?url=` | `doubt` says when the page may not be complete. Optional: `query`, `max_chars` (12000), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
+| `GET /read?url=` | `doubt` says when the page may not be complete, or not the one that was asked for. Optional: `query`, `max_chars` (12000), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
 | `POST /read` | `{"urls": [...]}`, up to 10 at once |
 | `/mcp` | Tools `web_search` and `web_read` (streamable HTTP) |
 | `POST /v2/scrape`, `/v2/search` (and `/v1`) | For programs written for Firecrawl: Markdown only; any key ([more](connect.md#anything-that-takes-a-firecrawl-address)) |

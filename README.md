@@ -11,9 +11,10 @@ it says so.
 
 - **Searches** Yahoo, Yandex, DuckDuckGo and Brave through SearXNG, with a cache and a careful pace, to avoid blocks.
 - **Reads** pages and PDFs as clean text. Every search already brings the matching passages of the first pages.
-  Papers on arXiv keep their tables and formulas.
+  From arXiv it takes the web version of a paper, which keeps the tables and formulas that a PDF loses.
 - **Says so when it fails.** A bot check, a login or an empty page comes back as an error with
-  the reason, not as if it were the page. Some still get through: see the [results](#results).
+  the reason, not as if it were the page. If only the abstract of a paper arrived, it warns and, when the page gives it, says where the PDF is.
+  Some still get through: see the [results](#results).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/check-dark.svg">
@@ -91,6 +92,8 @@ Do agents answer better with it? Not measured yet. How the test was done, its li
 - **Search engines can block you.** It scrapes them, with care, but they can change or refuse, and it may go against their terms of use:
   check them before using it in a product. When they fail, the agent is told so, not "0 results".
 - **It does not open** pages that need JavaScript or are protected by Cloudflare, and says so.
+- **Papers: open ones, mostly.** Many publishers turn programs away (Elsevier, IEEE, ACM, Science), and it says so. It does not look for a copy
+  elsewhere. [Details](docs/how-it-works.md#papers)
 - **It requests nothing from Reddit,** whose `robots.txt` excludes programs. The snippets that search engines show do arrive. From X it
   reads, as an experiment, the text of a single post. [Details](docs/how-it-works.md#reddit-and-x)
 - **General web only:** no image, news or video search.

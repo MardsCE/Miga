@@ -1,6 +1,6 @@
 # evals
 
-Three tests, from cheapest to most complete. None needs a paid API: the model that answers and the one that grades can be local.
+Three tests, from cheapest to most complete, and a check of how [papers](#papers) arrive. None needs a paid API: the model that answers and the one that grades can be local.
 
 **Does a tool pass off something else as the page?** Needs only Docker; no search engine or real site takes part:
 ```bash
@@ -74,3 +74,26 @@ Every verdict is in [real_pages.json](real_pages.json). What to know before quot
   the next part" was one: that made 29 lost pages instead of 15.
 - We wrote Miga and designed the test.
 - It is about reading, not about searching or about better answers. That has not been measured with this version yet.
+
+### Papers
+Does it say so when what arrived is not the paper? 23 December 2026. Two samples of DOIs: 45 journal articles since 1990, drawn at random by Crossref,
+and 38 open-access articles since 2010, drawn at random by OpenAlex. Each page was downloaded once, and the reader's code before and after the change
+was run on the same downloads.
+
+| of 83 | |
+|---|---|
+| Not read, and it said why: the site turned the program away or failed, the page needs JavaScript, or a bot check | 48 |
+| Whole papers, no warning | 10 |
+| Abstracts, previews or other pages, with a warning (before: none had one) | 22 |
+| Whole but very short pieces, with a warning | 2 |
+| An abstract, no warning | 1 |
+
+Each one is in [papers.json](papers.json). What to know before quoting this:
+- **We judged the pages ourselves,** knowing what the reader had said of each.
+- The rules were written looking at 25 other pages. One was added after seeing this sample: pages reached by a DOI are also checked when they do
+  not carry the tags that publishers write for Google Scholar. It accounts for 5 of the 22 and one of the 2.
+- 10 whole papers are few to say how often a good one gets a warning it does not deserve.
+
+The arXiv part compared the words of five letters or more in the PDF with those in the web version, in 16 papers drawn at random (2003.08618, 2106.01420,
+2202.01991, 2211.01961, 2305.02227, 2310.03040, 2401.04787, 2404.08708, 2408.00751, 2412.05883, 2503.01045, 2506.05211, 2510.08621, 2602.00944,
+2605.01546, 2609.08363). Three had no web version; in the other 13, 95 to 99% of the words were there.
