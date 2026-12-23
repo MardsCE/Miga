@@ -11,8 +11,10 @@ from lxml import html
 
 ADDRESS = re.compile(r"""//(www\.)?(forums?|community|communities|boards?|bbs|discuss(ions?)?|talk|answers|ask)\.
     |/(forums?|threads?|topics?|questions?|discussions?|boards?|t)([/?]|$)|(show|view)(topic|thread)|[/?&](thread|topic)[-=]""", re.I | re.X)
-SOFTWARE = re.compile(rb"""DiscussionForumPosting|QAPage|ipsApp|id=.(phpbb|xf|vbulletin|punbb|mybb)\b|<meta[^>]{1,200}generator[^>]{1,200}
-    (phpbb|vbulletin|xenforo|discourse|invision|mybb|smf|simple\ machines|nodebb|flarum|vanilla|woltlab|punbb|fluxbb)""", re.I | re.X)
+# Looked for in lower case and one by one, so that each starts with fixed letters: 10 times faster than ignoring the case.
+SOFTWARE = [re.compile(w, re.X) for w in (rb"discussionforumposting", rb"qapage", rb"ipsapp", rb"id=.(phpbb|xf|vbulletin|punbb|mybb)\b",
+            rb"""<meta[^>]{1,200}generator[^>]{1,200}
+            (phpbb|vbulletin|xenforo|discourse|invision|mybb|smf|simple\ machines|nodebb|flarum|vanilla|woltlab|punbb|fluxbb)""")]
 
 BLOCKS = ("div", "article", "li", "tr", "table", "section", "td", "dl", "tbody")
 NUMBERED = re.compile(r"""(js-|el|find)?((p|post|pid|discussion|msg|message|comment|answer|reply|tree|edit)([-_]?(body|content|message))?)?[-_]?\d+
@@ -29,7 +31,10 @@ AROUND = re.compile(r"""signature|avatar|profile|user-?_?(info|cell|details|card
 
 
 def is_forum(url, body):
-    return bool(ADDRESS.search(url or "") or SOFTWARE.search(body))
+    if ADDRESS.search(url or ""):
+        return True
+    body = body.lower()
+    return any(w.search(body) for w in SOFTWARE)
 
 
 def add_messages(text, tree, url):

@@ -29,6 +29,7 @@ LAYOUT_TABLE = re.compile(r"navbox|sidebar|metadata|mbox|presentation", re.I)
 # Text a visitor does not see is the usual place to plant instructions for an agent.
 HIDDEN_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|(?<![-\w])opacity\s*:\s*0(\.0+)?\s*(;|!|$)|"
                           r"font-size\s*:\s*0(\.0+)?(px|r?em|%|pt)?\s*(;|!|$)|(left|top|text-indent)\s*:\s*-\d{4,}", re.I)
+NOT_TEXT = ("script", "style", "noscript")
 MOSTLY_HIDDEN = 0.2     # above this share, it is a page that JavaScript reveals, not a trick
 INVISIBLE = re.compile("[\U000e0000-\U000e007f\u202a-\u202e\u2066-\u2069]")     # Unicode tags and direction overrides
 
@@ -71,23 +72,31 @@ def _extract(body, content_type, url):
     return {"title": title, "text": text[:MAX_TEXT], "type": kind, "truncated": cut or len(text) > MAX_TEXT, "doubt": unsure}
 
 
+def _texts(e):
+    """The pieces of text inside an element, in order and without code. With thousands of them, XPath took 20 times longer."""
+    for event, x in etree.iterwalk(e, events=("start", "end", "comment", "pi")):
+        if event == "start":
+            if x.text and x.tag not in NOT_TEXT:
+                yield x.text
+        elif x.tail and x is not e and x.getparent().tag not in NOT_TEXT:
+            yield x.tail
+
+
 def _size(e):
-    return sum(len(t.strip()) for t in e.xpath(".//text()[not(parent::script or parent::style or parent::noscript)]"))
+    return sum(len(t.strip()) for t in _texts(e))
 
 
 def _load(body):
     tree = trafilatura.load_html(body)
     if tree is None:
         return None
-    hidden, inside = [], set()
-    for e in tree.iter():
-        if e.getparent() in inside:
-            inside.add(e)
-        elif isinstance(e, html.HtmlElement) and e.tag not in ("html", "body", "script", "style") and (
+    hidden = {}
+    for e in tree.xpath("//*[@hidden or @style]"):
+        if e.tag not in ("html", "body", "script", "style") and (
                 e.get("hidden") is not None or HIDDEN_STYLE.search(e.get("style") or "")) and e.find(".//math") is None:
-            inside.add(e)
-            hidden.append(e)
-    if sum(map(_size, hidden)) <= MOSTLY_HIDDEN * _size(tree):
+            if not any(a in hidden for a in e.iterancestors()):
+                hidden[e] = True
+    if hidden and sum(map(_size, hidden)) <= MOSTLY_HIDDEN * _size(tree):
         for e in hidden:
             e.drop_tree()
     return tree
@@ -102,11 +111,12 @@ def _html(body, url):
     if paper := papers.from_latexml(tree, url):
         return paper
     paper = papers.tags(tree)
-    meta = trafilatura.extract_metadata(tree, default_url=url)
+    # Only the title is used. An extensive search for the date took a sixth of the time, and 40 MB per process to know the months in every language.
+    meta = trafilatura.extract_metadata(tree, default_url=url, extensive=False)
     title = (meta and meta.title) or " ".join((tree.findtext(".//title") or "").split())
     scripts = tree.xpath("//script")
     app = sum(len(s.text or "") for s in scripts) > APP_CODE or sum(s.get("src") is not None for s in scripts) >= APP_FILES
-    visible = " ".join(tree.xpath("//body//text()[not(parent::script or parent::style or parent::noscript)]"))
+    visible = " ".join(t for b in tree.xpath("//body") for t in _texts(b))
     _keep_data_tables(tree)
     # extract, not bare_extraction: the latter returns empty text when asked for Markdown.
     text = trafilatura.extract(tree, url=url, output_format="markdown", include_tables=True, include_comments=False) or ""

@@ -1,5 +1,7 @@
 import asyncio
 import gzip
+import subprocess
+import sys
 import time
 import unittest
 import zlib
@@ -7,6 +9,7 @@ from unittest import mock
 
 import h2.exceptions
 import httpx
+from lxml import html
 
 from miga import extract as x
 from miga import passages as p
@@ -296,11 +299,31 @@ class Hidden(unittest.TestCase):
         self.assertIn("visitors do see", self.text(f'<div style="opacity:0">{self.TEXT}</div>'))
         self.assertIn("visitors do see", self.text(f"<div hidden>{self.TEXT}</div>"))
 
+    def test_hidden_inside_hidden(self):
+        t = self.text(self.TEXT + f"<div hidden>SECRET{self.TRICKS[-1]}<b hidden>SECRET</b></div>" + self.TEXT.replace("sentence", "closing line"))
+        self.assertNotIn("SECRET", t)
+        self.assertIn("closing line", t)
+
     def test_partial_opacity_is_not_hidden(self):
         self.assertIn("faded", self.text(self.TEXT + '<p style="opacity:0.8">A faded but visible remark.</p>'))
 
     def test_invisible_characters(self):
         self.assertNotIn("\U000e0041", self.text(self.TEXT.replace("visitors", "visitors\U000e0041\u202e")))
+
+
+class Cheap(unittest.TestCase):
+    def test_no_time_or_memory_goes_to_dates(self):
+        # Trafilatura looks for the date of the page, which is not used, and for an unusual one it loads the months of every language.
+        page = PAGE.replace("<article>", "<article><p class=date>22 grudnia 2020</p>")
+        code = ("import sys; from miga.extract import extract; d = extract(sys.stdin.buffer.read(), 'text/html', 'https://x.test/'); "
+                "print(d['title'], 'dateparser' in sys.modules)")
+        out = subprocess.run([sys.executable, "-W", "ignore", "-c", code], input=page.encode(), capture_output=True).stdout.decode()
+        self.assertEqual(out.strip(), "Perceptron False")
+
+    def test_texts_come_in_order_and_without_code(self):
+        body = "<div>a<!-- no --> b<script>no</script> c<noscript>no<p>inside</p>no</noscript> d<p>e<style>no</style></p>f</div> outside"
+        div = html.fromstring(f"<html><body>{body}</body></html>").find(".//div")
+        self.assertEqual("".join(x._texts(div)), "a b cinside def")
 
 
 class Tables(unittest.TestCase):
