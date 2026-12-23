@@ -16,6 +16,10 @@ This service sits in front of it and adds:
 
   Rests survive a restart. If the first round brings nothing, or nothing to do with the query, a second one tries the remaining engines,
   and once more those that only took too long.
+- **The slowest engine does not decide how long a search takes.** SearXNG answers when its last engine does, so one that hung made everyone wait 4 s. Here
+  each engine gets a request of its own, and once one has found what was asked (5 results or more, and one with half of the query's words), the others
+  get half a second more. Of 122 answers of healthy engines, one came later than that. A late answer is not used, but it still tells how that engine is doing.
+  The answers are put together with SearXNG's own rules: on 38 recorded searches, the same pages, texts, scores and order as its code gives.
 - **Blocks in disguise are noticed.** An engine may not refuse a program, but hand it the results of someone else's search: after a morning of
   heavy testing, Yahoo answered a question about sourdough with books in Turkish, or with nothing. That passes for an answer. When it happens twice
   in a row while another engine does find what was asked, it counts as a block: the engine rests and what it brought is left out. In 121 searches
@@ -64,9 +68,27 @@ pinned by digest; after updating it, run the probe again.
    the copy. It is off by default because it tells a third party what is being read. It takes several seconds, so it never
    happens while searching. URLs with a query string are never sent there, because they may carry private data.
 
-A search that reads pages wants 6 of the first results and downloads 8 at once, so that one that fails or is slow already has a substitute. With
-4 of them in, the rest get as long again as those took (half a second at least), and 5 seconds is the limit for all. What is missing by then is
-left out. It skips video and social sites, and for 6 hours any site that refused twice. Pages are cached for up to 6 h (`fresh` skips the cache).
+A search that reads pages wants 6 of the first results and downloads 8 at once, so that one that fails or is slow already has a substitute. It does not wait
+for all of them, because the first ones bring nearly everything. In 160 recorded searches with a known answer, 100 of them single steps of a longer question:
+
+| pages waited for | answers in the text | seconds: median | 9 of 10 under |
+|---|---|---|---|
+| none, only snippets | 59 | 0.81 | 1.01 |
+| 1 | 69 | 1.32 | 1.71 |
+| 2 | 74 | 1.42 | 1.84 |
+| 3 | 75 | 1.63 | 2.15 |
+| all, up to 5 s | 76 | 2.32 | 4.24 |
+| **as it does now** (3.9 on average) | 76 | 1.79 | 2.33 |
+
+So every page that arrives makes the wait for the rest shorter (`PATIENCE`): with one or two pages in, the others get as long again as those took, at least
+half a second; with three, half of that; with four, a quarter; with five, a tenth of a second. The limit for all is 5 seconds, and what is missing by then
+is left out. Two other ideas were tried on the same recordings and dropped: downloading as soon as the first engine answers (0.06 s less, and
+1.8 downloads thrown away in each search), and stopping when a page has most of the query's words (faster, but it lost answers).
+
+It skips video and social sites, and those that turned it away. A third of the pages fail, nearly always because the site refuses programs or needs JavaScript,
+and it does so every time: of 119 visits to a site that had refused, 118 were refused again. So searches leave such a site alone for 6 hours after the first
+refusal (after the second, if it only needs JavaScript), and for 24 if it is still closed afterwards; asking for one of its pages with `web_read` always tries.
+Pages are cached for up to 6 h (`fresh` skips the cache).
 
 The processes that parse pages are most of what the service weighs. When nobody has read anything for a minute they are closed, and they open again
 while the engines answer or the page downloads, so the wait is not noticed.

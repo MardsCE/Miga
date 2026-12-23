@@ -306,6 +306,16 @@ class SearchTest(unittest.TestCase):
                 self.wait_for(lambda: b.cooling if rests else b.served)                  # ...and what it answers in the end counts
                 self.assertEqual((b.served, b.failures), (0, 1) if rests else (1, 0))
 
+    def test_an_engine_that_never_answers_does_not_use_up_the_threads_of_the_others(self):
+        free = threading.Event()
+        self.addCleanup(free.set)
+        x = self.make(lambda e: self.many("a") if e == ["a"] else (free.wait(5), self.many("b"))[1], {"a": 0, "b": 0})
+        with mock.patch.object(s, "LATE_S", 0):
+            for i in range(70):
+                t = time.monotonic()
+                self.assertTrue(x.search({"q": f"rosenblatt award {i}"})["results"])
+                self.assertLess(time.monotonic() - t, 1)
+
     def test_a_late_answer_about_something_else_counts_as_one(self):
         with mock.patch.object(s, "LATE_S", .05):
             x = self.timed({"a": 0, "b": .2}, {"a": self.many("a"), "b": self.junk(engine="b")})

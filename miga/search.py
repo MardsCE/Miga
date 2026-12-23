@@ -237,12 +237,13 @@ def merge(answers):
 class Search:
     def __init__(self, scheduler, cache, query=query_searxng, sleep=time.sleep):
         self.scheduler, self.cache, self.query, self.sleep = scheduler, cache, query, sleep
-        self.pool = ThreadPoolExecutor(32, "engine")
+        self.pools = {n: ThreadPoolExecutor(8, n) for n in scheduler.engines}      # one that hangs only uses up its own threads
         self.recent = deque(maxlen=5)          # did the latest real searches return anything?
         self.in_flight, self.lock = {}, threading.Lock()
 
     def close(self):
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        for pool in self.pools.values():
+            pool.shutdown(wait=False, cancel_futures=True)
         self.cache.close()
         if self.scheduler.store:
             self.scheduler.store.close()
@@ -297,7 +298,7 @@ class Search:
             return {n: why for f in found for n, why in f.get("unresponsive_engines", []) if n in used}
 
         for name in used:
-            self.pool.submit(ask, name)
+            self.pools[name].submit(ask, name)
         got, end = {}, None
         while len(got) < len(used):
             try:
