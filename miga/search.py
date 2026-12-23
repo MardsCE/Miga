@@ -21,11 +21,16 @@ CACHE_HOURS = float(os.environ.get("CACHE_HOURS", 24))
 # results but block early, so they only take part now and then.
 PACE = {"yahoo": 2.0, "yandex": 1.0, "duckduckgo": 15.0, "brave": 45.0}
 GRACE_S = 1.5       # wait this long for an engine that is about to be free: two engines find more than one
-MAX_WAIT_S = 20.0
+MAX_WAIT_S = 20.0   # with nothing to show, a late answer beats none
+SECOND_WAIT_S = 6.0  # with something to show already
 
 # Cooldown after a failure, by kind: (first, longest) in seconds. It doubles with each failure in a row.
-COOLDOWN = {"network": (10, 60), "error": (60, 900), "block": (180, 3600)}
+COOLDOWN = {"network": (3, 60), "error": (60, 900), "block": (180, 3600)}
 MAX_SLOWDOWN = 8.0
+
+# Some engines do not refuse a program: they give it the results of another search, or none. It passes for an answer, and then the others get
+# the blame when they fail. On 120 searches with every engine healthy it never happened; twice in a row is taken for a block.
+DECOY, DECOYS = "unrelated answers", 2
 PASS_THROUGH = ("language", "pageno", "time_range", "safesearch")
 
 
@@ -35,7 +40,7 @@ class BadRequest(Exception):
 
 def failure_kind(reason):
     r = reason.lower()
-    if any(w in r for w in ("captcha", "too many requests", "access denied")):
+    if any(w in r for w in ("captcha", "too many requests", "access denied", DECOY)):
         return "block"
     if any(w in r for w in ("timeout", "connection", "network", "proxy", "ssl", "protocol")):
         return "network"
@@ -48,6 +53,7 @@ class Engine:
         self.free_at = 0.0         # monotonic time from which it can be used again
         self.cooling = False
         self.failures = 0          # in a row
+        self.odd = 0               # answers in a row with nothing about the query, when another engine did find it
         self.slowdown = 1.0        # multiplies the pace: a block doubles it, each good answer brings it back a little
         self.error = None
         self.last_ok = None
@@ -66,15 +72,15 @@ class Scheduler:
                 e.failures, e.error, e.cooling, e.slowdown = s["failures"], s["error"], True, s.get("slowdown", 1.0)
                 e.free_at = clock() + s["until"] - time.time()
 
-    def take(self, names):
-        """(reserved engines, seconds to wait before using them). Empty when none is free soon enough."""
+    def take(self, names, patience=MAX_WAIT_S):
+        """(reserved engines, seconds to wait before using them). Empty when none is free within `patience`."""
         with self.lock:
             now = self.clock()
             engines = [self.engines[n] for n in names]
             ready = [e for e in engines if e.free_at <= now + GRACE_S]
             if not ready:
                 first = min(engines, key=lambda e: e.free_at)
-                if first.free_at - now > MAX_WAIT_S:
+                if first.free_at - now > patience:
                     return [], first.free_at - now
                 ready = [first]
             wait = max(0.0, max(e.free_at for e in ready) - now)
@@ -84,9 +90,21 @@ class Scheduler:
                 e.requests += 1
             return [e.name for e in ready], wait
 
-    def record(self, used, results, failed, query):
+    def record(self, used, results, failed, query, plain=True):
+        """The engines that failed, with the reason: those SearXNG reports, and those that keep answering something else.
+        Finding nothing says little of an engine unless the search was `plain`: not every one takes operators, quotes, dates or Chinese."""
+        near = {n: related.closest(query, [r for r in results if n in r.get("engines", [])]) for n in used if n not in failed}
+        failed = dict(failed)
         with self.lock:
             now = self.clock()
+            for name, n in near.items():
+                e = self.engines[name]
+                if n >= related.ASK_OTHERS:
+                    e.odd = 0
+                elif plain and max(near.values()) >= related.FOUND:
+                    e.odd += 1
+                    if e.odd >= DECOYS:
+                        failed[name] = DECOY
             for name in used:
                 e = self.engines[name]
                 if name in failed:
@@ -98,8 +116,8 @@ class Scheduler:
                         continue
                     e.failures += 1
                     kind, n = failure_kind(failed[name]), e.failures
-                    if kind != "block" and n > 1 and any(x not in failed for x in used):
-                        kind, n = "block", n - 1    # the others answer and this one keeps failing: it is shutting us out
+                    if kind != "block" and n > 2 and any(near.get(x, 0) >= related.ASK_OTHERS for x in used if x not in failed):
+                        kind, n = "block", n - 2    # the others find things and this one keeps failing: it is shutting us out
                     if kind == "block":
                         e.slowdown = min(e.slowdown * 2, MAX_SLOWDOWN)
                     first, longest = COOLDOWN[kind]
@@ -109,13 +127,14 @@ class Scheduler:
                         self.store.put(name, {"failures": e.failures, "error": e.error, "until": time.time() + rest,
                                               "slowdown": e.slowdown})
                     continue
-                e.failures, e.error, e.cooling = 0, None, False
-                e.slowdown = max(1.0, e.slowdown * 0.97)
-                own = [r for r in results if name in r.get("engines", [])]
-                if own:
+                if not e.odd:
+                    e.failures, e.error, e.slowdown = 0, None, max(1.0, e.slowdown * 0.97)
+                e.cooling = False
+                if any(name in r.get("engines", []) for r in results):
                     e.served += 1
                     e.last_ok = time.time()
-                e.coverage.append(related.closest(query, own))
+                e.coverage.append(near[name])
+        return failed
 
     def status(self):
         with self.lock:
@@ -212,30 +231,37 @@ class Search:
 
     def _run(self, q, names, extra, key):
         failed, pending = {}, names
+        plain = not ('"' in q or related.OPERATORS.search(q) or related.UNSPACED.search(q) or extra.keys() & {"pageno", "time_range"})
         d = {"query": q, "results": [], "closest": 0.0}
-        # If the engines whose turn it was fail, or find nothing to do with the query, a second round asks the rest.
+        # If the engines whose turn it was fail, or find nothing to do with the query, a second round asks the rest, and again those that
+        # only took too long: one slow answer says little.
         for _ in range(2):
             if not pending:
                 break
-            used, wait = self.scheduler.take(pending)
+            used, wait = self.scheduler.take(pending, SECOND_WAIT_S if d["results"] else MAX_WAIT_S)
             if not used:
-                failed.update({n: self.scheduler.engines[n].error or "resting" for n in pending})
+                failed.update({n: self.scheduler.engines[n].error or "resting" for n in pending if n not in failed})
                 break
             if wait > 0:
                 self.sleep(wait)
             try:
                 found = self.query(q, used, extra)
                 bad = {n: why for n, why in found.get("unresponsive_engines", []) if n in used}
-                self.scheduler.record(used, found["results"], bad, q)
+                bad = self.scheduler.record(used, found["results"], bad, q, plain)
                 closest = related.closest(q, found["results"])
+                if closest >= related.FOUND:        # what only an engine that answered something else brings would come first
+                    odd = {n for n in used if self.scheduler.engines[n].odd}
+                    found["results"] = [r for r in found["results"] if set(r.get("engines", [])) - odd or not r.get("engines")]
                 if not d["results"] or closest > d["closest"]:
                     d = {**found, "closest": round(closest, 2)}
             except (OSError, ValueError) as e:      # SearXNG itself is down: not the engines' fault
                 bad = {n: f"searxng: {e!r}"[:120] for n in used}
+            for n in used:
+                failed.pop(n, None)
             failed.update(bad)
             if d["results"] and d["closest"] >= related.ASK_OTHERS:
                 break
-            pending = [n for n in pending if n not in used]
+            pending = [n for n in pending if n not in used or bad.get(n) == "timeout"]
         d["unresponsive_engines"] = [[n, why] for n, why in failed.items()]
         # What shares nothing with the query is left out. If that is everything, it stays, with a warning: the engine may have
         # corrected the spelling.

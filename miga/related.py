@@ -9,6 +9,7 @@ from urllib.parse import unquote
 
 ASK_OTHERS = 0.2        # if the closest result is under this, the other engines are asked too
 DOUBTFUL = 0.35         # and under this, the agent is warned
+FOUND = 0.5             # from this on, there is no doubt that the engine understood
 
 OPERATORS = re.compile(r"\b(site|inurl|intitle|filetype):\S+|(?<!\S)-\w+|\b(OR|AND)\b")
 # Chinese, Japanese, Korean, Thai, Lao, Burmese and Khmer: words are not separated, or carry endings. Compared by pairs of characters.

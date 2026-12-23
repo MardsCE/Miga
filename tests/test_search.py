@@ -66,17 +66,17 @@ class SearchTest(unittest.TestCase):
         self.assertEqual([c.get(str(i)) for i in range(6)], [None, None, None, 3, 4, 5])
 
     def test_cooldown_depends_on_the_failure_and_grows(self):
-        for reason, first, second, longest in (("CAPTCHA", 180, 360, 3600), ("HTTP error", 60, 180, 3600), ("timeout", 10, 180, 3600)):
+        for reason, first, second, longest in (("CAPTCHA", 180, 360, 3600), ("HTTP error", 60, 120, 3600), ("timeout", 3, 6, 3600)):
             with self.subTest(reason):
-                x = self.make(lambda e: {"results": results("a"), "unresponsive_engines": [["b", reason]] if "b" in e else []})
+                x = self.make(lambda e: {"results": results("a"), "unresponsive_engines": [["b", reason]] if "b" in e else []}, {"a": 1, "b": 1})
                 b = self.scheduler.engines["b"]
                 for i, rest in enumerate((first, second)):
-                    x.search({"q": str(i)})
+                    x.search({"q": f"award {i}"})
                     self.assertEqual(b.free_at, self.clock.t + rest)
                     self.clock.t += rest + 1
                 for i in range(8):
                     self.clock.t += 4000
-                    x.search({"q": f"z{i}"})
+                    x.search({"q": f"award z{i}"})
                 self.assertEqual(b.free_at, self.clock.t + longest)
                 self.assertTrue(x.health()["ok"])      # "a" still serves
 
@@ -97,7 +97,7 @@ class SearchTest(unittest.TestCase):
     def test_a_block_slows_the_engine_down_and_success_speeds_it_up_again(self):
         t, store = [0.0], self.cache("cooldowns", 7200)
         sch = s.Scheduler({"a": 1, "b": 2}, clock=lambda: t[0], store=store)
-        self.let_fail(sch, t, 3)                                      # the first failure may be a hiccup
+        self.let_fail(sch, t, 4)                                      # the first two failures may be a hiccup
         self.assertEqual(sch.engines["b"].slowdown, 4)
         self.assertEqual(s.Scheduler({"b": 2}, store=store).engines["b"].slowdown, 4)
         sch.take(["b"])
@@ -130,11 +130,56 @@ class SearchTest(unittest.TestCase):
 
     def test_second_round(self):
         x = self.make(lambda e: fine(e) if "b" in e else {"results": [], "unresponsive_engines": [["a", "timeout"]]})
-        self.scheduler.engines["b"].free_at = self.clock.t + 5
+        self.scheduler.engines["b"].free_at = self.clock.t + 2
         d = x.search({"q": "x"})
         self.assertEqual(self.calls, [["a"], ["b"]])
         self.assertTrue(d["results"])
         self.assertEqual(d["unresponsive_engines"], [["a", "timeout"]])
+
+    def test_one_slow_answer_is_asked_again_in_the_same_search(self):
+        slow = [["a", "timeout"]]
+        x = self.make(lambda e: {"results": [], "unresponsive_engines": [slow.pop()]} if slow else fine(e))
+        self.scheduler.engines["b"].free_at = self.clock.t + 15
+        d = x.search({"q": "x"})
+        self.assertEqual((self.calls, self.clock.t), ([["a"], ["a"]], 1003))
+        self.assertEqual((len(d["results"]), d["unresponsive_engines"]), (1, []))
+
+    def decoys(self, *odd):
+        """Engines that answer with the results of another search, or with none, while the rest work."""
+        def answer(engines):
+            good = [r for e in engines if e not in odd for r in results(e)]
+            return self.junk(*good, engine=odd[0]) if odd[0] in engines else {"results": good, "unresponsive_engines": []}
+        return answer
+
+    def test_an_engine_that_keeps_answering_something_else_is_blocking_us(self):
+        for q, rests in (("rosenblatt award {}", True), ('"rosenblatt award" {}', False), ("site:a.org rosenblatt award {}", False), ("rosenblatt award 奖 {}", False)):
+            with self.subTest(q):
+                x = self.make(self.decoys("b"), {"a": 1, "b": 1})
+                b = self.scheduler.engines["b"]
+                d = x.search({"q": q.format(1)})
+                self.assertEqual(([r["title"] for r in d["results"]], b.cooling), (["rosenblatt award"], False))   # once may be chance
+                self.clock.t += 5
+                d = x.search({"q": q.format(2)})
+                self.assertEqual((b.cooling, d["unresponsive_engines"]), (rests, [["b", s.DECOY]] if rests else []))
+        x = self.make(self.decoys("b"), {"a": 1, "b": 1})
+        b = self.scheduler.engines["b"]
+        for i, rest in enumerate((0, 180, 360, 720)):       # each time longer, until it answers what was asked
+            self.clock.t = max(self.clock.t, b.free_at) + 1
+            x.search({"q": f"rosenblatt award {i}"})
+            self.assertEqual(b.free_at - self.clock.t, rest or 1)
+        x.query = lambda q, engines, extra: fine(engines)
+        self.clock.t += 721
+        x.search({"q": "rosenblatt award"})
+        self.assertEqual((b.odd, b.failures, b.cooling), (0, 0, False))
+
+    def test_an_engine_that_answers_something_else_does_not_put_the_blame_on_the_others(self):
+        def answer(engines):
+            return self.junk(engine="b") | {"unresponsive_engines": [["a", "timeout"]] if "a" in engines else []}
+        x = self.make(answer, {"a": 1, "b": 1})
+        for i in range(6):
+            self.clock.t += 100
+            x.search({"q": f"rosenblatt award {i}"})
+        self.assertLessEqual(self.scheduler.engines["a"].free_at - self.clock.t, 60)
 
     def test_everything_blocked(self):
         x = self.make(lambda e: {"results": [], "unresponsive_engines": [[n, "too many requests"] for n in e]})

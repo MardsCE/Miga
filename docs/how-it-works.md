@@ -10,11 +10,16 @@ This service sits in front of it and adds:
 
   | failure | first rest | longest |
   |---|---|---|
-  | network (timeout, DNS) | 10 s | 1 min |
+  | network (timeout, DNS) | 3 s | 1 min |
   | other error | 1 min | 15 min |
-  | block (CAPTCHA, 403, 429) | 3 min | 1 h |
+  | block (CAPTCHA, 403, 429, or answers about something else) | 3 min | 1 h |
 
-  Rests survive a restart. If the first round brings nothing, or nothing to do with the query, a second one tries the remaining engines.
+  Rests survive a restart. If the first round brings nothing, or nothing to do with the query, a second one tries the remaining engines,
+  and once more those that only took too long.
+- **Blocks in disguise are noticed.** An engine may not refuse a program, but hand it the results of someone else's search: after a morning of
+  heavy testing, Yahoo answered a question about sourdough with books in Turkish, or with nothing. That passes for an answer. When it happens twice
+  in a row while another engine does find what was asked, it counts as a block: the engine rests and what it brought is left out. In 121 searches
+  recorded while Yahoo worked, it never happened once.
 - **A cache** (SQLite, 24 h; `MIGA_CACHE_HOURS`). Empty answers are not stored. Identical queries at the same moment go out once.
 - **503 with the reason when the engines failed.** "They blocked us" is not "there is nothing about this"; the latter is
   still a 200 with no results.
