@@ -52,8 +52,8 @@ pinned by digest; after updating it, run the probe again.
    61 of those opened with HTTP/2. Most of the rest are Cloudflare challenges, which it does not try to get around.
 2. **Extract**: HTML to Markdown with trafilatura, PDF with pypdf, and arXiv's web versions with [our own code](#papers), in separate
    processes with time and memory limits. Data tables are kept, with the lists inside their cells. Text a visitor cannot see is dropped: it is where instructions for an
-   agent are usually planted.
-3. **Select**: given a query, it returns only the passages that match it (BM25), each with its heading. A table that
+   agent are usually planted. The backslashes that Markdown needs are taken out again, except in code and formulas, so `my_table` does not arrive as `my\_table`.
+3. **Select**: given a query, it returns only the [passages that match it](#how-much-comes-back). A table that
    matches is returned whole up to 4,000 characters; in longer ones, every piece repeats the header row.
 4. **Fall back**, only with `MIGA_ARCHIVE=1`, to the Internet Archive when a page is blocked or gone, and say so, with the date of
    the copy. It is off by default because it tells a third party what is being read. It takes several seconds, so it never
@@ -67,6 +67,32 @@ The processes that parse pages are most of what the service weighs. When nobody 
 while the engines answer or the page downloads, so the wait is not noticed.
 
 It does not consult `robots.txt`: it opens single pages that somebody asked for, it does not crawl.
+
+### How much comes back
+Everything an agent receives is paid for in tokens, and again in every later turn. So an answer is as long as what the pages have to say:
+
+- **Search**: up to 6,000 characters of passages from all the pages together (Chinese, Japanese, Korean, Thai and the like count double,
+  because they cost a model at least that). Passages have some 400 characters, end with a sentence, and are ranked together with BM25. The
+  first half goes to the best ones, whatever their score; the second half only to those that score at least half of what the best one does.
+- A passage that says what another one already said, with no new figure, is left out, and so is the snippet of a result when its own
+  passages contain it (`repeated` in the JSON, where the snippet stays).
+- The passages of a page keep its order. Those that follow one another arrive as one; `[...]` marks what was skipped.
+- **Read**: 12,000 characters from the top or, with a `query`, up to 8,000 of what matches it and the first passage of the page, which says
+  what it is. `max_chars` changes both.
+
+Before and after, with the same recorded results and pages (tokens counted with o200k, the tokenizer of recent OpenAI models):
+
+| | tokens per search, median | 90% need less than | answers that arrive |
+|---|---|---|---|
+| 198 questions used to choose the settings, in 11 languages | 2,350 → 1,640 | 3,398 → 2,686 | 165 → 164 of 179 |
+| 284 searches that agents had made, not looked at before | 2,284 → 1,751 | 2,734 → 2,441 | 85 → 83 of 266 |
+
+The second group are single steps of questions that take several, so most were never going to bring the final answer. Read by hand: of the
+three answers it lost, one still arrives in other words and two were passing mentions that did not answer the search. The settings were first
+chosen with one half of the first group and lost three answers in the other half, so they were made more generous; only then was the second
+group opened.
+
+Choosing the passages takes about a quarter less CPU than before: 11 ms per search instead of 14 in the second group.
 
 ### Is it really the page?
 Servers often answer "200, all good" with something else: a bot check, a login form, a "page not found", or the menus of an app
@@ -166,9 +192,9 @@ them.
 ## HTTP API
 | | |
 |---|---|
-| `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads N of the first pages, 10 at most, and adds `passages` to each result). `note` is what the agent should know about the results as a whole |
+| `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads N of the first pages, 10 at most, and adds `passages` to each result, in the order of the page, with `repeated: true` when they already say all that `content` does). `note` is what the agent should know about the results as a whole |
 | `GET /passages?q=` | The same, with `passages=6` and everything inside `content`, warnings included: for [programs that read nothing else](connect.md#anything-that-takes-a-searxng-address) |
-| `GET /read?url=` | `doubt` says when the page may not be complete, or not the one that was asked for. Optional: `query`, `max_chars` (12000), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
+| `GET /read?url=` | `doubt` says when the page may not be complete, or not the one that was asked for. Optional: `query`, `max_chars` (12000, or 8000 with a `query`), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
 | `POST /read` | `{"urls": [...]}`, up to 10 at once |
 | `/mcp` | Tools `web_search` and `web_read` (streamable HTTP) |
 | `POST /v2/scrape`, `/v2/search` (and `/v1`) | For programs written for Firecrawl: Markdown only; any key ([more](connect.md#anything-that-takes-a-firecrawl-address)) |
