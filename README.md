@@ -6,8 +6,8 @@
 **English** · [Español](README.es.md) · [Connect an agent](docs/connect.md) · [How it works](docs/how-it-works.md) · [Alternatives](docs/landscape.md)
 
 The part of an AI agent that searches the web and reads pages, on its own: it runs on your machine and works with the agent you
-already use. *Miga* is Spanish for *crumb*: it follows the trail to the page your agent asked for and, if there is no bread at the end,
-it says so.
+already use. *Miga* (say MEE-gah) is Spanish for *crumb*: it follows the trail to the page your agent asked for and, if there is no
+bread at the end, it says so.
 
 - **Searches** Yahoo, Yandex, DuckDuckGo and Brave through SearXNG, with a cache and a careful pace, to avoid blocks.
 - **Reads** pages and PDFs as clean text. Every search already brings the matching passages of the first pages.
