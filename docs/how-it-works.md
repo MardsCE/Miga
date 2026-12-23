@@ -163,6 +163,7 @@ them.
 | | |
 |---|---|
 | `GET /search?q=` | Same JSON as SearXNG for general web search. Optional: `limit`, `language`, `time_range` (day, week, month, year), `pageno`, `engines`, `passages=N` (reads the first N pages, 10 at most, and adds `passages` to each result). `note` is what the agent should know about the results as a whole |
+| `GET /passages?q=` | The same, with `passages=6` and everything inside `content`, warnings included: for [programs that read nothing else](connect.md#anything-that-takes-a-searxng-address) |
 | `GET /read?url=` | `doubt` says when the page may not be complete, or not the one that was asked for. Optional: `query`, `max_chars` (12000), `offset` (continue where it stopped: `next_offset`), `fresh=1` |
 | `POST /read` | `{"urls": [...]}`, up to 10 at once |
 | `/mcp` | Tools `web_search` and `web_read` (streamable HTTP) |

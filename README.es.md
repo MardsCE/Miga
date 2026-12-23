@@ -60,7 +60,7 @@ Probado en Linux. En macOS y Windows es la misma imagen, pero nadie lo ha probad
 |---|---|
 | **Un comando:** `install.sh NOMBRE` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
 | **Cualquiera con MCP** | `http://127.0.0.1:8890/mcp`, o un [comando](docs/connect.md#mcp-by-command) si solo acepta comandos |
-| **Cualquiera que permita poner un SearXNG** (Open WebUI, LangChain...) | `http://127.0.0.1:8890` |
+| **Cualquiera que permita poner un SearXNG** (Open WebUI, LangChain...) | `http://127.0.0.1:8890`, o [`/passages`](docs/connect.md#anything-that-takes-a-searxng-address) si no abre las páginas por su cuenta |
 | **Cualquiera que permita poner un Firecrawl** (sus clientes oficiales de Python y JavaScript...) | `http://127.0.0.1:8890` y cualquier clave |
 | **Tu propio código** | `GET /search?q=` y `GET /read?url=`, en JSON ([API](docs/how-it-works.md#http-api)) |
 

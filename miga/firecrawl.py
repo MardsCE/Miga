@@ -1,7 +1,8 @@
 """The two calls of the Firecrawl API that agents use, so that programs written for it only need another address.
 
 POST /v1/scrape, /v2/scrape   {"url"}            one page as Markdown
-POST /v1/search, /v2/search   {"query","limit"}  web results; with scrapeOptions, also the text of each page
+POST /v1/search, /v2/search   {"query","limit"}  web results, with what the first pages say about the query in `description`;
+                                                 with scrapeOptions, the whole text of every page instead
 
 The key they send is ignored. Anything the reader doubts goes at the top of the text: most of these clients drop `warning`.
 """
@@ -10,7 +11,7 @@ import asyncio
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from .reader import Failure, NotAllowed, caveats
+from .reader import Failure, NotAllowed, caveats, in_content
 from .search import BadRequest, outage
 
 WHOLE_PAGE = 500_000
@@ -36,7 +37,7 @@ def _document(url, d):
     return {"markdown": text, "metadata": meta, **({"warning": " ".join(notes)} if notes else {})}
 
 
-def routes(service):
+def routes(service, pages):
     async def body(request):
         try:
             p = await request.json()
@@ -67,11 +68,13 @@ def routes(service):
             options = p.get("scrapeOptions") or {}
             read = bool(options.get("formats")) and _wants_markdown(options)
             d = await service.search({"q": p.get("query") or "", "limit": min(int(p.get("limit") or 5), 10 if read else 50),
-                                      "language": p.get("lang") or "", "time_range": RECENT.get(p.get("tbs"), "")})
+                                      "passages": 0 if read else pages, "language": p.get("lang") or "", "time_range": RECENT.get(p.get("tbs"), "")})
         except (BadRequest, AttributeError, TypeError, ValueError) as e:
             return _error(str(e), 400)
         if reason := outage(d):
             return _error(f"search unavailable: {reason}", 503)
+        if not read:
+            in_content(d)
 
         async def row(i, r):
             out = {"url": r["url"], "title": r.get("title") or "", "description": r.get("content") or "", "position": i}

@@ -1,6 +1,7 @@
 """The service: an HTTP API and an MCP server on one port.
 
 GET  /search   like SearXNG with format=json (q, engines, language, time_range, pageno), plus limit and passages=N
+GET  /passages the same, with what the first pages say about q inside `content`: for programs that read nothing else
 GET  /read     url, query, max_chars, offset, fresh.  POST /read {"urls": [...]} reads several at once
      /mcp      MCP (streamable HTTP): web_search and web_read
 POST /v2/scrape, /v2/search (and /v1): for programs written for Firecrawl; see firecrawl.py
@@ -26,7 +27,7 @@ from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.routing import Mount, Route
 
 from . import firecrawl
-from .reader import Failure, NotAllowed, Reader, caveats
+from .reader import Failure, NotAllowed, Reader, caveats, in_content
 from .search import CACHE_HOURS, BadRequest, Cache, Scheduler, Search, loaded_engines, outage, selected_engines, warnings
 
 HOST = os.environ.get("LISTEN", "127.0.0.1")       # the container sets 0.0.0.0; compose decides what is published
@@ -85,15 +86,18 @@ class Service:
         return d
 
     # ── HTTP ──
-    async def http_search(self, request):
+    async def http_search(self, request, **defaults):
         try:
-            d = await self.search(dict(request.query_params))
+            d = await self.search({**defaults, **request.query_params})
         except BadRequest as e:
             return JSONResponse({"error": str(e)}, 400)
         # Some clients (Hermes) ignore unresponsive_engines: given a 200 they would tell the agent the search went fine.
         if reason := outage(d):
             return JSONResponse({**d, "error": f"search unavailable: {reason}"}, 503)
-        return JSONResponse(d)
+        return JSONResponse(in_content(d) if defaults else d)
+
+    async def http_passages(self, request):
+        return await self.http_search(request, passages=PAGES)
 
     async def http_read(self, request):
         try:
@@ -191,8 +195,9 @@ class Service:
             self.engine.close()
             self.pool.shutdown(wait=False, cancel_futures=True)
         return KnownCallersOnly(Starlette(lifespan=lifespan, routes=[
-            Route("/search", self.http_search), Route("/read", self.http_read, methods=["GET", "POST"]),
-            Route("/health", self.http_health), Route("/", self.http_home), *firecrawl.routes(self), Mount("/", mcp)]))
+            Route("/search", self.http_search), *(Route(p, self.http_passages) for p in ("/passages", "/passages/", "/passages/search")),
+            Route("/read", self.http_read, methods=["GET", "POST"]),
+            Route("/health", self.http_health), Route("/", self.http_home), *firecrawl.routes(self, PAGES), Mount("/", mcp)]))
 
 
 def untrusted(text):

@@ -62,7 +62,7 @@ it goes.
 |---|---|
 | **One command:** `install.sh NAME` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
 | **Anything with MCP** | `http://127.0.0.1:8890/mcp`, or a [command](docs/connect.md#mcp-by-command) if it only accepts commands |
-| **Anything with a SearXNG setting** (Open WebUI, LangChain...) | `http://127.0.0.1:8890` |
+| **Anything with a SearXNG setting** (Open WebUI, LangChain...) | `http://127.0.0.1:8890`, or [`/passages`](docs/connect.md#anything-that-takes-a-searxng-address) if it does not open the pages itself |
 | **Anything with a Firecrawl setting** (its official Python and JavaScript clients...) | `http://127.0.0.1:8890` and any key |
 | **Your own code** | `GET /search?q=` and `GET /read?url=`, in JSON ([API](docs/how-it-works.md#http-api)) |
 

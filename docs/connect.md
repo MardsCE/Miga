@@ -49,9 +49,17 @@ For programs that can only start a command. It goes into the container that is a
 Give it `http://127.0.0.1:8890`: general web search answers with the same JSON, plus a cache and clear errors. If every engine fails it answers
 503, so a program with a second provider moves on to it. Images, news and videos are not supported.
 
+There are two addresses, because these programs do different things with what they get:
+
+| Address | What each result brings | For programs that |
+|---|---|---|
+| `http://127.0.0.1:8890` | the snippet of the search engine | open the pages themselves, or only want links |
+| `http://127.0.0.1:8890/passages` | the snippet and what the page says about the query, for the first 6 pages; slower, because it reads them | hand the agent the results as they come |
+
 - **Open WebUI:** Admin settings → Web Search → engine `searxng`, address `http://miga:8890/search`, after
-  [joining the network](#from-another-container). Its request was tested, not its screen.
-- **LangChain:** `SearxSearchWrapper(searx_host="http://127.0.0.1:8890")`. Tested with langchain-community 0.4.2.
+  [joining the network](#from-another-container). It opens the pages itself and ignores the snippets, so `/passages` would only make it
+  slower, unless you turn on its *Bypass Web Loader*: then use `http://miga:8890/passages`. Its request was tested, not its screen.
+- **LangChain:** `SearxSearchWrapper(searx_host="http://127.0.0.1:8890/passages")`. It never opens a page. Tested with langchain-community 0.4.2.
 
 ## Anything that takes a Firecrawl address
 Give it `http://127.0.0.1:8890` and any key: the key is ignored and nothing goes to Firecrawl. Only the two calls agents use are there: `scrape` (Markdown
@@ -63,7 +71,8 @@ from firecrawl import Firecrawl
 Firecrawl(api_key="any", api_url="http://127.0.0.1:8890").scrape("https://example.org")
 ```
 
-A page that cannot be read is an error with the reason. When the reader doubts what arrived, the first line of the text says so.
+A search brings what the first pages say about the query in `description`; with `scrapeOptions` it brings every page whole, which can be a lot of
+text. A page that cannot be read is an error with the reason. When the reader doubts what arrived, the first line of the text says so.
 
 ## Your own code
 `GET /search?q=...&passages=6` and `GET /read?url=...`. All the options: [HTTP API](how-it-works.md#http-api).

@@ -4,10 +4,13 @@ import io
 import json
 
 from miga import stdio
+from miga.extract import PREVIEW
 from miga.reader import MENUS
+from tests.test_reader import PAGE
 from tests.test_server import Base, blocked, fine
 
 APP = "<html><body><a>Home</a><a>Shop</a><a>About our company</a>" + "<a>Another menu entry</a>" * 6 + "<script src=/a.js></script>" * 6
+PREVIEWED = PAGE.replace("</article>", "<p>Subscribe to continue reading</p></article>")
 LOGIN = "<html><title>Log in</title><body><form>Log in to continue<input name=user><input type=password></form></body></html>"
 
 
@@ -48,10 +51,13 @@ class Firecrawl(Base):
         await self.start(fine)
         _, d = await self.post("/v2/search", query="perceptron", limit=3, sources=["web"])
         self.assertEqual([r["position"] for r in d["data"]["web"]], [1, 2, 3])
-        self.assertEqual(d["data"]["web"][0]["description"], "snippet")
+        # Most of these programs hand the agent the description and nothing else.
+        self.assertIn("Rosenblatt", d["data"]["web"][0]["description"])
+        self.assertNotIn("markdown", d["data"]["web"][0])
         _, d = await self.post("/v1/search", query="perceptron", limit=2, tbs="qdr:w", scrapeOptions={"formats": ["markdown"]})
         self.assertEqual(len(d["data"]), 2)
         self.assertIn("Rosenblatt", d["data"][0]["markdown"])
+        self.assertEqual(d["data"][0]["description"], "snippet")        # it already gets the whole page
         for wrong in ({}, {"query": "x", "limit": "z"}, {"query": "x", "scrapeOptions": 3}):
             status, d = await self.post("/v2/search", **wrong)
             self.assertEqual((status, d["success"]), (400, False), wrong)
@@ -74,6 +80,37 @@ class Firecrawl(Base):
         self.assertIn("can search", r.text)
         self.assertIn(f"{self.url}/mcp", r.text)
         self.assertEqual(len((await self.http.get("/", params={"q": "perceptron", "format": "json"})).json()["results"]), 5)
+
+
+class Passages(Base):
+    """The second address, for programs that only read `content`."""
+
+    async def test_what_the_pages_say_is_in_the_content(self):
+        await self.start(fine)
+        for path in ("/passages", "/passages/", "/passages/search"):
+            d = (await self.http.get(path, params={"q": "perceptron", "format": "json"})).json()
+            self.assertEqual(len(d["results"]), 5, path)
+            self.assertIn("snippet", d["results"][0]["content"])
+            self.assertIn("Rosenblatt", d["results"][0]["content"])
+            self.assertNotIn("passages", d["results"][0])       # once is enough
+        # The address everyone already uses stays as it was, also for what is cached.
+        d = (await self.http.get("/search", params={"q": "perceptron"})).json()
+        self.assertEqual(d["results"][0]["content"], "snippet")
+        self.assertNotIn("pages", d)
+
+    async def test_warnings_are_in_the_content(self):
+        await self.start(fine, page=PREVIEWED)      # and a single engine answered
+        d = (await self.http.get("/passages", params={"q": "perceptron"})).json()
+        self.assertTrue(d["note"])
+        self.assertTrue(d["results"][0]["content"].startswith(f"[{d['note']}]\n"), d["results"][0])
+        self.assertIn(f"[{PREVIEW}]", d["results"][0]["content"])
+        self.assertNotIn(d["note"], d["results"][1]["content"])
+
+    async def test_outage_and_mistakes(self):
+        await self.start(blocked)
+        self.assertEqual((await self.http.get("/passages", params={"q": "x"})).status_code, 503)
+        self.assertEqual((await self.http.get("/passages")).status_code, 400)
+        self.assertEqual((await self.http.get("/passages?q=x", headers={"origin": "https://evil.test"})).status_code, 403)
 
 
 class Stdio(Base):
