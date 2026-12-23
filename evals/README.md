@@ -51,7 +51,7 @@ The service caches for 24 h: repeating a sample measures the model, not the sear
 - **Do not compare with published percentages:** different model, different judge, different sample.
 
 ## Results
-**100 real pages** (22 December 2026, code of commit `3749941`). The rules were written down before opening any page:
+**100 real pages** (22 December 2026, code of commit `9aee10c`). The rules were written down before opening any page:
 
 - **Sample:** 50 stories of Hacker News from the last 12 months with more than 5 points, and one outside link from each of 30 English and 20 Spanish
   Wikipedia articles, all drawn at random. Left out beforehand: Reddit, copies such as archive.org, Wikimedia's own sites, images, and links that
