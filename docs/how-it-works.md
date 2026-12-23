@@ -104,6 +104,21 @@ little more than [the abstract of a paper](#papers), the text is returned with a
 On 522 real pages that were not used to write the rules, it refused or doubted 36. One of those was a good article (fixed since), and
 about three bad pages still got through. [evals/trust.py](../evals/trust.py) compares this with other tools.
 
+### Is it the whole page?
+The library that cleans pages takes one element for the article. When it was the wrong one, the rest was lost and nobody knew: of RFC 9110, 5,000
+characters of 440,000, because one of its sections is called `content`. So the long paragraphs of the page are counted before and after. If most
+are missing, the text comes from the smallest element that holds them; and if the page has few, like a list or a shop, all its text outside menus.
+
+Measured on [WCXB](https://github.com/Murrough-Foley/web-content-extraction-benchmark), on the pages with more than 1,500 characters of marked text:
+
+| | arrived with less than 30% of its text and no warning | less than 50% |
+|---|---|---|
+| 1,320 pages used to write it | 55 → 25 | 113 → 70 |
+| 437 pages kept apart | 9 → 4 | 22 → 14 |
+
+On the pages kept apart, precision and recall together (F1) stay the same, 0.875: what is recovered brings along some text that does not belong,
+mostly in shops. A first version also took comments for missing text; those pages showed it, so they were looked at twice. It adds 5 ms per page.
+
 ### Forums
 The library that cleans pages looks for one article, so in a thread it often kept the first message and dropped the replies. In pages that
 show signs of being a forum (`forum.py`), the messages are found by their number and arrive one by one with their author. Text that

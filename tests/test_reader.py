@@ -452,3 +452,36 @@ class Tables(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WrongElement(unittest.TestCase):
+    """Trafilatura takes one element for the article. When it was the wrong one, the rest of the page was lost without a warning."""
+    SAID = "Section {0} explains how part {0} of the protocol behaves when a client sends a request that the server did not expect at all. "
+
+    def text(self, body, url="https://x.test/doc"):
+        return x.extract(f"<html><head><title>Doc</title></head><body>{body}</body></html>".encode(), "text/html", url)["text"]
+
+    def test_a_section_called_content_is_not_the_page(self):
+        parts = "".join(f"<div id='s{i}'><h2>Part {i}</h2><p>{self.SAID.format(i) * 3}</p></div>" for i in range(40))
+        content = "<div id='content'><h2>Content</h2>" + "".join(f"<p>{self.SAID.format(f'C{i}')}</p>" for i in range(120)) + "</div>"
+        text = self.text(parts + content + parts.replace("Part", "Annex"))
+        for i in (0, 20, 39, "C0", "C119"):
+            self.assertIn(f"Section {i} explains", text)
+        self.assertIn("## Part 7", text)
+
+    def test_a_list_without_paragraphs_arrives_whole(self):
+        text = self.text("<nav><a>Home</a><a>Basket</a></nav><article><p>" + "Our players, by year of induction, with their team and position. " * 6 + "</p></article>"
+                         + "".join(f"<div class='card'><div>Player number {i}</div><div>Team {i}, forward</div></div>" for i in range(80)))
+        self.assertIn("Player number 0", text)
+        self.assertIn("Player number 79", text)
+        self.assertNotIn("Basket", text)
+
+    def test_comments_are_not_taken_for_the_missing_part(self):
+        article = f"<article><h1>Doc</h1><p>{self.SAID.format(1) * 8}</p></article>"
+        comments = "<div id='comments'>" + "".join(f"<div><p>Reader {i} writes at length about something that has very little to do with it, "
+                                                   "and then goes on for another line or two.</p></div>" for i in range(60)) + "</div>"
+        text = self.text(article + comments)
+        self.assertIn("Section 1 explains", text)
+        self.assertNotIn("Reader 30", text)
+        with mock.patch.object(x, "APART", x.re.compile("(?!)")):       # what happens if they are not told apart
+            self.assertIn("Reader 30", self.text(article + comments))

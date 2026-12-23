@@ -3,6 +3,7 @@ import io
 import json
 import re
 import warnings
+from collections import Counter
 
 warnings.filterwarnings("ignore", message="SOCKS support in urllib3")       # trafilatura can download pages too; here it never does
 import trafilatura
@@ -30,6 +31,15 @@ HIDDEN_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|(?<![-\w]
 NOT_TEXT = ("script", "style", "noscript")
 MOSTLY_HIDDEN = 0.2     # above this share, it is a page that JavaScript reveals, not a trick
 INVISIBLE = re.compile("[\U000e0000-\U000e007f\u202a-\u202e\u2066-\u2069]")     # Unicode tags and direction overrides
+
+# Trafilatura bets on one element being the article. When it is the wrong one, the rest of the page was lost without a word.
+AROUND = ("nav", "footer", "header", "aside", "form")
+APART = re.compile(r"(^|[\s_-])(comments?|disqus|respond|replies|related|recommend\w*|sidebar|side-?bar|menu|nav\w*|breadcrumbs?|footer|cookies?|consent|modal|popup|"
+                   r"newsletter|share|social|promo|banner|ads?|upsell|you-may-like)([\s_-]|$)", re.I)
+LONG = 100              # characters of a paragraph that is part of what the page has to say
+CUT = 0.4               # with less than this share of those paragraphs, it was the wrong element
+SHORT = 3000
+THIN = 0.3              # with less than this share of all the text, the page has few paragraphs: a list, a shop
 
 # Trafilatura puts a backslash before whatever Markdown could misread, except in code and formulas. To an agent, which reads the text
 # as it comes, that turns my_table into another name.
@@ -112,20 +122,15 @@ def _html(body, url):
     scripts = tree.xpath("//script")
     app = sum(len(s.text or "") for s in scripts) > APP_CODE or sum(s.get("src") is not None for s in scripts) >= APP_FILES
     visible = " ".join(t for b in tree.xpath("//body") for t in _texts(b))
+    paragraphs = [t for _, t in _paragraphs(tree)]
     _keep_data_tables(tree)
     # extract, not bare_extraction: the latter returns empty text when asked for Markdown.
     text = trafilatura.extract(tree, url=url, output_format="markdown", include_tables=True, include_comments=False) or ""
     if forum.is_forum(url, body):
         text = forum.add_messages(text, _load(body), url)
     text = _as_written(text)
-    if len(text) < 250:
-        # Home pages, listings and product sheets are not "articles": their raw text beats nothing.
-        tree = _load(body)
-        for n in tree.xpath("//script|//style|//noscript|//svg|//template|//nav|//footer|//header|//form"):
-            if isinstance(n, html.HtmlElement):
-                n.drop_tree()
-        raw = "\n".join(t for t in (" ".join(x.split()) for x in tree.itertext()) if t)
-        text = raw if len(raw) > 2 * len(text) else text
+    if len(text) < 2 * CUT * len(" ".join(visible.split())):
+        text = _recover(text, paragraphs, body, url, forum.is_forum(url, body))
     if len(text) < 80:
         raise ValueError("page has no readable text without running JavaScript")
     if instead := doubt.not_the_page(title, text):
@@ -137,6 +142,71 @@ def _html(body, url):
     if doubt.preview(text, visible):
         return title, text, PREVIEW
     return title, text, None
+
+
+def _paragraphs(tree):
+    """[(element, text)] of the long paragraphs of a page, except those of its menus and those made of links."""
+    found = []
+    for p in tree.iter("p"):
+        text = " ".join(p.text_content().split())
+        if len(text) >= LONG and sum(len(a.text_content()) for a in p.iter("a")) < len(text) / 2 and not any(map(_apart, p.iterancestors())):
+            found.append((p, text))
+    return found
+
+
+def _apart(e):
+    """Whether an element holds something else than what the page is about."""
+    return e.tag in AROUND or (e.tag not in ("html", "body", "main", "article") and bool(APART.search(f"{e.get('id') or ''} {e.get('class') or ''}")))
+
+
+def _share(paragraphs, text):
+    """How much of these paragraphs is in a text. Compared by a few letters of each, because the text has marks and links in between."""
+    letters = lambda s: re.sub(r"\W+", "", s).lower()       # noqa: E731
+    text, total = letters(text), sum(map(len, paragraphs))
+    return sum(len(p) for p in paragraphs if letters(p[:200])[10:60] in text) / total if total >= 10 * LONG else 1
+
+
+def _recover(text, paragraphs, body, url, thread):
+    """The text of a page when what was extracted is only a small part of it."""
+    if (had := _share(paragraphs, text)) < CUT:
+        for other in (_around_paragraphs(body, url), _raw(body)):
+            if _share(paragraphs, other) >= had + 0.2:
+                return other
+    if len(text) < SHORT and not (thread and len(text) >= 250) and len(raw := _raw(body)) > (max(1500, len(text) / THIN) if len(text) >= 250 else 2 * len(text)):
+        return raw
+    return text
+
+
+def _drop(tree, tags):
+    for e in [e for e in tree.iter(etree.Element) if e is not tree and (e.tag in tags or _apart(e))]:
+        if isinstance(e, html.HtmlElement) and e.getparent() is not None:
+            e.drop_tree()
+
+
+def _around_paragraphs(body, url):
+    """What trafilatura extracts from the smallest element with nearly all the long paragraphs, when told that it is the article."""
+    tree = _load(body)
+    inside, total = Counter(), 0
+    for p, text in _paragraphs(tree):
+        total += len(text)
+        inside.update({a: len(text) for a in p.iterancestors()})
+    box = min((e for e, n in inside.items() if n >= 0.9 * total), key=lambda e: sum(1 for _ in e.iter()))
+    _drop(box, NOT_TEXT)
+    for e in box.iter(etree.Element):
+        for name in ("id", "class", "role"):        # what misled it
+            e.attrib.pop(name, None)
+    page = html.document_fromstring("<html><body><article></article></body></html>")
+    box.tag, box.tail = "div", None
+    page.find(".//article").append(box)
+    _keep_data_tables(page)
+    return _as_written(trafilatura.extract(page, url=url, output_format="markdown", include_tables=True, include_comments=False) or "")
+
+
+def _raw(body):
+    """All the text outside menus. Home pages, listings and product sheets are not "articles", and this beats nothing."""
+    tree = _load(body)
+    _drop(tree, (*NOT_TEXT, "svg", "template"))
+    return "\n".join(t for t in (" ".join(x.split()) for x in tree.itertext()) if t)
 
 
 def _as_written(text):
