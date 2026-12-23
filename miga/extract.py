@@ -31,6 +31,13 @@ NOT_TEXT = ("script", "style", "noscript")
 MOSTLY_HIDDEN = 0.2     # above this share, it is a page that JavaScript reveals, not a trick
 INVISIBLE = re.compile("[\U000e0000-\U000e007f\u202a-\u202e\u2066-\u2069]")     # Unicode tags and direction overrides
 
+# Trafilatura puts a backslash before whatever Markdown could misread, except in code and formulas. To an agent, which reads the text
+# as it comes, that turns my_table into another name.
+VERBATIM = re.compile(r"(```.*?```|`(?<!\\`)[^`\n]+`|\$\$[^$]+\$\$|\$(?=[^\s$])[^$\n]*?(?<=[^\s\\])\$(?![\w({]))", re.S)
+ESCAPE = re.compile(r"\\(?<!\\\\)([][_*<~`])")
+REFERENCE_MARK = re.compile(r"<sup>(?:<sup>)*(\[[^][\n]{1,12}\])</sup>(?:</sup>)*")
+EDIT_LINK = re.compile(r"(?m)^(#+ .+\n+)\\\[.{1,60}\\\]$\n*")        # what a wiki puts under each heading
+
 
 def extract(body, content_type, url):
     """{title, text, type, truncated, doubt}. Raises ValueError when there is no text to extract, or it is not the page's."""
@@ -110,6 +117,7 @@ def _html(body, url):
     text = trafilatura.extract(tree, url=url, output_format="markdown", include_tables=True, include_comments=False) or ""
     if forum.is_forum(url, body):
         text = forum.add_messages(text, _load(body), url)
+    text = _as_written(text)
     if len(text) < 250:
         # Home pages, listings and product sheets are not "articles": their raw text beats nothing.
         tree = _load(body)
@@ -129,6 +137,15 @@ def _html(body, url):
     if doubt.preview(text, visible):
         return title, text, PREVIEW
     return title, text, None
+
+
+def _as_written(text):
+    """Without the escapes, the tags around reference marks and the padding of table cells."""
+    if "\n\\[" in text:
+        text = EDIT_LINK.sub(r"\1", text)
+    parts = VERBATIM.split(text)         # every other one is code or a formula
+    parts[::2] = [REFERENCE_MARK.sub(r"\1", ESCAPE.sub(r"\1", p)).replace("|  |", "||").replace("| \n", "|\n") for p in parts[::2]]
+    return "".join(parts)
 
 
 def _keep_data_tables(tree):
