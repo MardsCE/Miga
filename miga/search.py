@@ -33,8 +33,9 @@ SECOND_WAIT_S = 6.0  # with something to show already
 LATE_S, FEW = 0.5, 5
 LATE = "slower than the others"
 
-# Cooldown after a failure, by kind: (first, longest) in seconds. It doubles with each failure in a row.
-COOLDOWN = {"network": (3, 60), "error": (60, 900), "block": (180, 3600)}
+# Cooldown after a failure, by kind: (first, longest) in seconds. It doubles with each failure in a row. When it is the network it may well be ours, and
+# then every engine fails at once: when it comes back, the next search must not find them all resting.
+COOLDOWN = {"network": (3, 10), "error": (60, 900), "block": (180, 3600)}
 MAX_SLOWDOWN = 8.0
 
 # Some engines do not refuse a program: they give it the results of another search, or none. It passes for an answer, and then the others get
@@ -342,7 +343,9 @@ class Search:
             for n in used:
                 failed.pop(n, None)
             failed.update(bad)
-            if d["results"] and d["closest"] >= related.ASK_OTHERS:
+            # One engine alone has to do better than two. In 4 of 40 searches Yandex found less than half of the words: it had the answer to one of them,
+            # and with DuckDuckGo to three.
+            if d["results"] and d["closest"] >= (related.FOUND if len(used) - len(bad) < 2 else related.ASK_OTHERS):
                 break
             pending = [n for n in pending if n not in used or bad.get(n) == "timeout"]
         d["unresponsive_engines"] = [[n, why] for n, why in failed.items()]

@@ -113,7 +113,7 @@ class SearchTest(unittest.TestCase):
 
     def test_our_own_network_failing_is_not_a_block(self):
         t = [0.0]
-        for everyone, longest in ((True, 60), (False, 3600)):
+        for everyone, longest in ((True, 10), (False, 3600)):
             sch = s.Scheduler({"a": 1, "b": 1}, clock=lambda: t[0])
             self.let_fail(sch, t, 12, everyone)
             self.assertEqual(sch.engines["b"].free_at, t[0] - 4000 + longest)
@@ -224,6 +224,16 @@ class SearchTest(unittest.TestCase):
         self.clock.t += 61
         self.assertTrue(x.search({"q": "back"})["results"])
 
+
+    def test_a_long_network_drop_does_not_outlive_itself(self):
+        down = [True]
+        x = self.make(lambda e: {"results": [], "unresponsive_engines": [[n, "HTTP connection error"] for n in e]} if down[0] else fine(e))
+        for i in range(20):
+            self.assertFalse(x.search({"q": f"award {i}"})["results"])
+            self.clock.t += 15
+        down[0], back = False, self.clock.t
+        self.assertTrue(x.search({"q": "award"})["results"])
+        self.assertLessEqual(self.clock.t - back, 10)
     def test_outage_is_not_an_empty_answer(self):
         self.assertIn("CAPTCHA", s.outage({"results": [], "unresponsive_engines": [["a", "CAPTCHA"]]}))
         self.assertIsNone(s.outage({"results": [], "unresponsive_engines": []}))
@@ -268,6 +278,19 @@ class SearchTest(unittest.TestCase):
         d = x.search({"q": "Rosenblatt award 2010"})
         self.assertEqual(self.asked(), ["a", "b"])
         self.assertEqual([r["title"] for r in d["results"]], ["rosenblatt award"])
+
+    def test_one_engine_alone_must_find_more_than_a_part_of_what_was_asked(self):
+        part = {"results": [{"url": "http://p", "title": "The award", "content": "", "engines": ["a"]}], "unresponsive_engines": []}     # one word of three
+        for free_in, asked, title in ((3, ["a", "b"], "rosenblatt award"), (30, ["a"], "The award")):
+            with self.subTest(free_in):
+                x = self.make(lambda e: fine(e) if "b" in e else part)
+                self.scheduler.engines["b"].free_at = self.clock.t + free_in
+                d = x.search({"q": "Rosenblatt award 2010"})
+                self.assertEqual((self.asked(), [r["title"] for r in d["results"]]), (asked, [title]))
+        x = self.make(lambda e: {**part, "results": [r | {"engines": e} for r in part["results"]]}, {"a": 1, "b": 1, "c": 1})
+        self.scheduler.engines["c"].free_at = self.clock.t + 3
+        x.search({"q": "Rosenblatt award 2010"})
+        self.assertEqual(self.asked(), ["ab"])          # two that agree on it are taken at their word
 
     def test_if_they_do_no_better_the_agent_is_warned_and_nothing_is_hidden(self):
         x = self.make(lambda e: self.junk(engine=e[0]))
