@@ -1,7 +1,9 @@
 import asyncio
 import gzip
+import operator
 import subprocess
 import sys
+import threading
 import time
 import unittest
 import zlib
@@ -326,6 +328,25 @@ class Limits(Base):
             results[1]["url"] = f"https://wall.test/{i}"
             await rd.add_passages("perceptron", [dict(x) for x in results], pages=2)
         self.assertEqual(sorted(asked), ["a.test", "b.test", "wall.test", "wall.test"])     # the wall is dropped after 2 refusals
+
+    async def test_pages_dropped_while_they_answer_leave_nothing_behind(self):
+        workers = r.Workers(1)
+        await workers.warm()
+        before = threading.active_count()
+        for i in range(40):         # an answer too big to be sent in one go, dropped a little later each time
+            await workers.run(abs, 0, timeout=10)
+            call = asyncio.create_task(workers.run(operator.mul, "x", 1_000_000, timeout=10))
+            await asyncio.sleep(i / 20_000)
+            call.cancel()
+            await asyncio.gather(call, return_exceptions=True)
+        await workers.warm()
+        for _ in range(100):
+            if threading.active_count() <= before:
+                break
+            await asyncio.sleep(.05)
+        left = threading.active_count() - before
+        workers.close()
+        self.assertLessEqual(left, 0)
 
 
 class Hidden(unittest.TestCase):

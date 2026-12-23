@@ -202,8 +202,11 @@ class Workers:
             healthy = True
             return result
         finally:
-            if not healthy and self.pools[slot]:
-                self.pools[slot].terminate_workers()
+            if not healthy and (pool := self.pools[slot]):
+                answers = pool._result_queue        # gone once it is told to stop
+                pool.terminate_workers()
+                if answers:         # killed halfway through an answer, the thread that reads it would wait for the rest forever
+                    answers._writer.close()
                 self.pools[slot] = None
             self.free.put_nowait(slot)
 
