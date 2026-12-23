@@ -13,7 +13,8 @@ REASONS = [(why, re.compile(re.sub(r"\n\s*", "", words), re.I)) for why, words i
         |are you (a )?(human|robot)|you are (a )?human|captcha|unusual (traffic|activity)|automat(ed|ion) (tools?|requests?|queries|traffic)
         |browser (verification|check)|security (check|verification|of your connection)|(press|click|slide|drag)\b.{0,20}\b(hold|verify|confirm)
         |just a moment|anti-?virus scan on your device|scan across the network|(solve|complete) (the|this) (puzzle|challenge)
-        |client challenge|enable javascript and cookies
+        |client challenge|(enable javascript and|javascript and cookies are enabled|you should not see this page)\W*(cookies)?
+        |protect\w*\b.{0,60}\b(from|against)\b.{0,60}\b(bots?|botnets?|crawlers?|scrap\w+|malicious|abus\w+|attacks?|spam)\b
         |(comprueb|verific|demuestr|confirm)\w*\s+(de )?que (eres|no eres|es usted)|verificación de seguridad|actividad inusual
         |vérifi\w+ (que )?(vous|votre navigateur)|bestätigen sie, dass sie|sicherheitsüberprüfung|(я|вы) не робот|подтвердите, что
         |安全验证|人机|滑块|验证码|安全检查|ロボットではない|보안 확인|로봇이 아닙니다"""),
@@ -38,12 +39,14 @@ REASONS = [(why, re.compile(re.sub(r"\n\s*", "", words), re.I)) for why, words i
 # Neither here nor there: goes with any of the above.
 FURNITURE = re.compile(r"(request|reference|ray|incident|support|event|error)\W{0,2}(id|code|number)\b|try again|thank you for your patience|refresh|reload"
                        r"|contact (us|support)|home ?page|search box|privacy policy|terms of (use|service)|©|copyright|all rights reserved|^\W*https?://\S+\W*$", re.I)
+# This one explains itself in several paragraphs, so its words are not enough to tell it from an article.
+WALL = re.compile(rb"<script[^>]{0,200}(anubis_challenge|/\.within\.website/x/cmd/anubis/)")
 SENTENCE = re.compile(r"(?<=[.!?…。！？])\s+|\n+")
 WIDE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 PREVIEW = re.compile(r"(subscribe|sign up|register|log ?in|join|sign in)\b.{0,40}\b(to|and) (continue|keep|finish) reading|to (continue|keep) reading this (article|story)"
                      r"|(read|unlock|access|view) the (full|entire|complete|whole|rest of (the|this)) (article|story|document|text|report)\b.{0,60}\b(subscri|sign|log|regist|member|account)"
                      r"|(subscri|sign|log|regist|member|account)\w*\b.{0,60}\b(read|unlock|access|view) the (full|entire|complete|whole|rest)"
-                     r"|this (preview|excerpt) shows|you.ve read \w+ of your|suscríbe\w+ para (seguir|continuar) leyendo", re.I)
+                     r"|this (preview|excerpt) shows|preview of (a )?subscri\w+ content|you.ve read \w+ of your|suscríbe\w+ para (seguir|continuar) leyendo", re.I)
 
 
 def _weight(s):

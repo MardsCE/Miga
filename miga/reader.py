@@ -24,7 +24,7 @@ import httpcore
 import httpx
 from h2.exceptions import H2Error
 
-from . import social
+from . import papers, social
 from .extract import MENUS, extract, limit_memory
 from .passages import select, split
 
@@ -45,7 +45,7 @@ DOWNLOAD_S, EXTRACT_S = 10.0, 10.0
 MAX_HTML, MAX_PDF = 3_000_000, 25_000_000
 PER_SITE = 2
 ARCHIVED_TTL_S = 3600
-READER = 3                  # raise it when pages are read differently, so that those kept by an older version are read again
+READER = 4                  # raise it when pages are read differently, so that those kept by an older version are read again
 SEARCH_CHARS = 6000        # passages added to one search, all pages together
 
 # Pages with no text worth reading. They stay in the results; a search just does not spend a read on them.
@@ -288,7 +288,7 @@ class Reader:
                 archive or not d.get("archived")):
             return d | {"via": "cache"}
         try:
-            d = await (self._post(special, patience) if special else self._attempt(url))
+            d = await (self._post(special, patience) if special else self._document(url))
         except Failure as e:
             self.counts["failed"] += 1
             # A query string may carry a token, so those URLs are never sent to a third party.
@@ -339,6 +339,19 @@ class Reader:
             self.cache.put("robots:Reddit", known, ROBOTS_TTL_S)
         return known["allowed"]
 
+    async def _document(self, url):
+        """The address itself, except for a PDF of arXiv that has a complete web version."""
+        if web := papers.web_version(url):
+            try:
+                d = await self._attempt(web)
+                if not (d["doubt"] or d["truncated"]):
+                    return d
+            except Refused:
+                raise
+            except Failure:
+                pass
+        return await self._attempt(url)
+
     async def _attempt(self, url, parse=None):
         try:
             return await self._try(url, parse)
@@ -361,6 +374,8 @@ class Reader:
             except (httpx.HTTPError, httpx.InvalidURL) as e:
                 raise Failure(f"connection failed: {type(e).__name__}", archivable=True) from None
         d = await self._extract(parse, body) if parse else await self._extract(extract, body, kind, final)
+        if d["type"] == "html" and not d["doubt"]:
+            d["doubt"] = papers.after_doi(url, body, d["text"], final)
         return {"url": url, "final_url": final, "title": d["title"], "content": d["text"], "type": d["type"], "via": "http",
                 "fetched_at": int(time.time()), "truncated": d["truncated"] or cut, "doubt": d["doubt"]}
 

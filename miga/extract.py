@@ -11,7 +11,7 @@ import trafilatura
 from lxml import etree, html
 from pypdf import PdfReader
 
-from . import doubt, forum
+from . import doubt, forum, papers
 
 MAX_TEXT = 500_000
 MAX_PDF_PAGES = 200
@@ -97,6 +97,11 @@ def _html(body, url):
     tree = _load(body)
     if tree is None:
         raise ValueError("page is not readable HTML")
+    if doubt.WALL.search(body):
+        raise ValueError("the site answered with a bot check instead of the page")
+    if paper := papers.from_latexml(tree, url):
+        return paper
+    paper = papers.tags(tree)
     meta = trafilatura.extract_metadata(tree, default_url=url)
     title = (meta and meta.title) or " ".join((tree.findtext(".//title") or "").split())
     scripts = tree.xpath("//script")
@@ -121,6 +126,8 @@ def _html(body, url):
         raise ValueError(f"the site answered with {instead} instead of the page")
     if app and doubt.only_menus(text):
         return title, text, MENUS
+    if paper and (warning := papers.only_abstract(text, url, paper.get("citation_pdf_url"))):
+        return title, text, warning
     if doubt.preview(text, visible):
         return title, text, PREVIEW
     return title, text, None

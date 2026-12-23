@@ -89,6 +89,30 @@ rule was written looking only at the first group; the last detail, keeping the e
 
 Only the page asked for is read, not the rest of a long thread, and StackOverflow and some large forums refuse programs.
 
+### Papers
+**arXiv.** The text of a PDF loses tables, formulas and exponents: 10²⁰ arrives as 1020. So `arxiv.org/pdf/…` is read from arXiv's own web
+version, `arxiv.org/html/…`, which keeps them (`papers.py`). The address of the answer says which one it was, and the text starts with its
+version and date. When there is no web version, or it came out incomplete, the PDF is read as before. Of 16 papers taken at random from
+2020 to 2026, 13 had one, with 95 to 99% of the words of the PDF; what was missing was mostly words broken by hyphens and numbers on the axes
+of figures.
+
+**An abstract is not the paper.** The page of a paper often has only the abstract and the references, and it looks fine. When there is
+little more than that, the text arrives with a warning and, if the page gives it, the address of the PDF. There is also a warning when a
+DOI leads to a page that never mentions it, such as a notice or a login.
+
+Checked with 83 DOIs that were not used to write the rules, except that the one for pages without the usual tags was added after seeing them.
+51 pages arrived. Before, 37 of them were handed over without a word; now:
+
+| | pages |
+|---|---|
+| Whole papers, no warning | 10 |
+| Abstract, preview or another page, with a warning | 22 |
+| Short pieces that were whole, with a warning | 2 |
+| Bot checks, refused | 2 |
+| Abstract without a warning (it came in two languages) | 1 |
+
+Many publishers refuse programs altogether (Elsevier, IEEE, ACM, Science), and that is an error with the reason. It does not look for copies elsewhere.
+
 ### Reddit and X
 **Reddit is switched off.** It closed its public RSS feeds in November 2026, its normal pages turn programs away, and its `robots.txt`
 excludes them from everything. So nothing is requested from `reddit.com`, `redd.it`, `redditmedia.com` or `redditstatic.com`: not the

@@ -10,6 +10,7 @@ Se llama Miga porque sigue el rastro hasta la página que pidió tu agente y, si
 
 - **Busca** en Yahoo, Yandex, DuckDuckGo y Brave a través de SearXNG, con caché y un ritmo prudente, para evitar bloqueos.
 - **Lee** páginas y PDF como texto limpio. Cada búsqueda ya trae los fragmentos de las primeras páginas que tocan la pregunta.
+  Los papers de arXiv conservan sus tablas y fórmulas.
 - **Si falla, lo dice.** Una comprobación de robots, un inicio de sesión o una página vacía llegan como error con el
   motivo, no como si fueran la página. Alguna todavía se cuela: mira los [resultados](#resultados).
 

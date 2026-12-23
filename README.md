@@ -11,6 +11,7 @@ it says so.
 
 - **Searches** Yahoo, Yandex, DuckDuckGo and Brave through SearXNG, with a cache and a careful pace, to avoid blocks.
 - **Reads** pages and PDFs as clean text. Every search already brings the matching passages of the first pages.
+  Papers on arXiv keep their tables and formulas.
 - **Says so when it fails.** A bot check, a login or an empty page comes back as an error with
   the reason, not as if it were the page. Some still get through: see the [results](#results).
 
