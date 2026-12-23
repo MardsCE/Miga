@@ -6,12 +6,14 @@
 """What each local search service costs: memory, processor, seconds and tokens. All of them called over MCP, as an agent would.
 
   evals/cost.py weight [ROUNDS]     memory and processor for the same 12 pages and 4 searches (3 rounds, about 10 minutes each)
-  evals/cost.py search [N]          seconds, tokens and answers found for the same N questions (40, about 25 minutes)
+  evals/cost.py search [N]          seconds, tokens and answers found for the same N questions (40, about 40 minutes)
   evals/cost.py score               the tables, from runs/cost/
+  WAYS="miga|wigolo, read: 3" evals/cost.py search 0,5,9       only these ways, and the questions with these numbers
 
 Every round starts from new containers with nothing saved. Needs Linux with cgroup v2, and 6 GB of memory to spare.
 """
 import json
+import os
 import random
 import re
 import statistics
@@ -36,7 +38,7 @@ https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html""".split()
 SEARCHES = ["how does sourdough starter ferment", "sqlite wal mode checkpoint starvation", "height of the tallest dam in Mexico", "http 425 too early meaning",
             "why do cats purr", "postgres vacuum full vs vacuum", "who designed the Sydney Opera House", "python asyncio taskgroup cancel",
             "how long do lithium batteries last in storage", "nginx 499 status code", "population of Iceland", "css container queries support"]
-SEED, PAUSE = 2312, 6
+SEED, PAUSE = 2312, 12
 # wigolo's own image has no Chrome, its last resort when the engines turn it away: see rivals.sh, which builds this one.
 WIGOLO = "eval-wigolo"
 WAYS = {    # how each one is asked: with the text of the pages, and only for links and snippets
@@ -171,19 +173,19 @@ def weight(rounds):
         (OUT / "weight.json").write_text(json.dumps(rows, indent=1))
 
 
-def search(n, rows=None):
+def search(n, rows=None, ways=tuple(WAYS)):
     """`rows`: the numbers of the questions, to leave out those used while writing the code."""
     every = questions(1000, SEED)
     qs = [(i, *every[i]) for i in (rows or range(n))]
     with ThreadPoolExecutor() as pool:
         clients = dict(zip(("miga", "wigolo"), (c for _, c in pool.map(start, ("miga", "wigolo")))))
     time.sleep(20)
-    for name, tool, more in WAYS.values():      # the first search of each one opens connections and browsers
+    for name, tool, more in (WAYS[w] for w in ways):      # the first search of each one opens connections and browsers
         ask(clients[name], tool, {"query": "opening hours of the Louvre", **more})
         time.sleep(PAUSE)
     draw, done = random.Random(SEED), []
     for i, q, gold in qs:
-        for way in draw.sample(list(WAYS), len(WAYS)):
+        for way in draw.sample(ways, len(ways)):
             name, tool, more = WAYS[way]
             text, failed, took = ask(clients[name], tool, {"query": q, **more})
             done.append({"question": i, "way": way, "seconds": took, "failed": failed, "text": text, "q": q, "gold": gold})
@@ -200,6 +202,25 @@ def by_chance(a, b):
     return min(1, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n) if n else 1
 
 
+def pieces(way, text):
+    """[(address, text)] of what a reply says about the web."""
+    if not way.startswith("wigolo"):
+        return [(re.search(r"https?://\S+", p), p) for p in re.split(r"\n(?=\d+\. )", text)]
+    try:
+        d = json.loads(text)
+    except ValueError:
+        return []
+    return [(re.search(r"https?://\S+", x.get("url") or ""), json.dumps(x, ensure_ascii=False)) for k in ("results", "evidence", "citations") for x in d.get(k) or []]
+
+
+def answered(replies):
+    """Which ways brought the answer. The pages that publish the benchmark, or repeat the question, are left out for all of them."""
+    parts = {way: [] if r["failed"] else [(url[0] if url else "", p) for url, p in pieces(way, r["text"])] for way, r in replies.items()}
+    any_reply = next(iter(replies.values()))
+    leaks = {url for ps in parts.values() for url, p in ps if LEAK_URL.search(p) or opening(any_reply["q"]) in norm(p)}
+    return {way: contains("\n".join(p for url, p in ps if url not in leaks), any_reply["gold"]) for way, ps in parts.items()}
+
+
 def score():
     import tiktoken
     spread = lambda v: f"{statistics.median(v):,.0f}" + (f" ({min(v):,.0f}–{max(v):,.0f})" if max(v) - min(v) >= 1 else "")
@@ -214,22 +235,25 @@ def score():
         return
     count, by = tiktoken.get_encoding("o200k_base"), {}
     for r in json.loads(f.read_text()):
-        rest = r["text"].replace(r["q"], " ")
-        leak = bool(LEAK_URL.search(rest)) or opening(r["q"]) in norm(rest)      # a page that publishes the benchmark
-        by.setdefault(r["question"], {})[r["way"]] = r | {"tokens": len(count.encode(r["text"], disallowed_special=())), "found": not r["failed"] and contains(rest, r["gold"]), "leak": leak}
-    by = {i: d for i, d in by.items() if len(d) == len(WAYS)}
-    clean = [i for i, d in by.items() if not any(r["leak"] for r in d.values())]
-    print(f"\n{len(by)} questions; answers counted in the {len(clean)} where no page publishes the benchmark.\n\n| | Seconds: median | 9 of 10 under | Tokens: median | Answer in the text | Failed |\n|---|---|---|---|---|---|")
-    for way in WAYS:
+        by.setdefault(r["question"], {})[r["way"]] = r | {"tokens": len(count.encode(r["text"], disallowed_special=()))}
+    for replies in by.values():
+        for way, found in answered(replies).items():
+            replies[way]["found"] = found
+    ways = [w for w in WAYS if any(w in d for d in by.values())]
+    by = {i: d for i, d in by.items() if len(d) == len(ways)}
+    print(f"\n{len(by)} questions.\n\n| | Seconds: median | 9 of 10 under | Tokens: median | Answer in the text | Failed |\n|---|---|---|---|---|---|")
+    for way in ways:
         got = [d[way] for d in by.values()]
         s = sorted(r["seconds"] for r in got)
         print(f"| {way} | {statistics.median(s):.2f} | {s[int(0.9 * (len(s) - 1))]:.2f} | {statistics.median(r['tokens'] for r in got):,.0f} | "
-              f"{sum(by[i][way]['found'] for i in clean)} | {sum(r['failed'] for r in got)} |")
+              f"{sum(r['found'] for r in got)} | {sum(r['failed'] for r in got)} |")
     for a, b in (("miga", "wigolo, read: 3"), ("miga, snippets", "wigolo, snippets"), ("miga", "wigolo, snippets")):
+        if a not in ways or b not in ways:
+            continue
         for key in ("seconds", "tokens"):
             less, more = (sum((d[a][key] - d[b][key]) * way < 0 for d in by.values()) for way in (1, -1))
             print(f"{a} against {b}: fewer {key} in {less}, more in {more} (p = {by_chance(less, more):.2g})")
-        only = [sum(by[i][x]["found"] and not by[i][y]["found"] for i in clean) for x, y in ((a, b), (b, a))]
+        only = [sum(d[x]["found"] and not d[y]["found"] for d in by.values()) for x, y in ((a, b), (b, a))]
         print(f"{a} against {b}: only the first found {only[0]}, only the second {only[1]} (p = {by_chance(*only):.2g})")
 
 
@@ -239,7 +263,8 @@ if __name__ == "__main__":
     if action == "weight":
         weight(int(more[0]) if more else 3)
     elif action == "search":
-        search(int(more[0]) if more and "," not in more[0] else 40, [int(x) for x in more[0].split(",")] if more and "," in more[0] else None)
+        search(int(more[0]) if more and "," not in more[0] else 40, [int(x) for x in more[0].split(",")] if more and "," in more[0] else None,
+               tuple(os.environ["WAYS"].split("|")) if "WAYS" in os.environ else tuple(WAYS))
     elif action == "score":
         score()
     else:
