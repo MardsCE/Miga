@@ -36,6 +36,10 @@ SPANISH = {
     "Passed something else off as the page": "Dio otra cosa como si fuera la página", "pages, of 100": "páginas, de 100",
     "Lost a good page": "Perdió una página buena", "pages, of the 72 that could be read": "páginas, de las 72 que se podían leer",
     "Time to read them all": "Tiempo en leerlas todas", "seconds, four at a time": "segundos, de cuatro en cuatro",
+    "The same 12 pages and 4 searches. Shorter is better.": "Las mismas 12 páginas y 4 búsquedas. Más corto es mejor.",
+    "Memory while working": "Memoria al trabajar", "MB, at its highest": "MB, en su punto más alto",
+    "Memory at rest": "Memoria en reposo", "MB, five minutes later": "MB, cinco minutos después",
+    "Processor to read 12 pages": "Procesador para leer 12 páginas", "seconds, all cores together": "segundos, sumando los núcleos",
 }
 # The name in Fredoka (SIL Open Font License, https://github.com/hafontia/Fredoka-One), as outlines: where each letter starts, and its shape. The i has no dot:
 # that is the first crumb.
@@ -203,12 +207,9 @@ def check(theme):
     s.save("check")
 
 
-def results(theme):
-    rows = (("Passed something else off as the page", "pages, of 100", (7, 11, 12)), ("Lost a good page", "pages, of the 72 that could be read", (15, 13, 20)),
-            ("Time to read them all", "seconds, four at a time", (20, 120, 50)))
-    tools = (NAME, "wigolo 0.4.0", "OpenClaw web_fetch")
-    s = Svg(1200, 300, theme, "100 real pages: " + "; ".join(f"{t} ({u}): " + ", ".join(f"{n} {v}" for n, v in zip(tools, vs)) for t, u, vs in rows))
-    s.text(4, 28, "100 real pages, picked at random. Shorter is better.", 18, "soft")
+def bars(theme, name, title, heading, tools, rows):
+    s = Svg(1200, 300, theme, f"{title}: " + "; ".join(f"{t} ({u}): " + ", ".join(f"{n} {v:,}" for n, v in zip(tools, vs)) for t, u, vs in rows))
+    s.text(4, 28, heading, 18, "soft")
     for j, (title, unit, values) in enumerate(rows):
         x0 = 4 + j * 404
         s.text(x0, 76, title, 19, weight=700)
@@ -217,11 +218,23 @@ def results(theme):
             y, w = 122 + i * 56, 300 * v / max(values)
             s.text(x0, y + 13, tool, 15.5, "ink" if i == 0 else "soft", 600 if i == 0 else 400)
             s.add(f'<path d="M{x0} {y+20}h{w-4:.1f}a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-{w-4:.1f}z" fill="{s.t["accent" if i == 0 else "context"]}"/>')
-            s.text(x0 + w + 9, y + 35, str(v), 17, weight=700 if i == 0 else 400)
-    s.save("results")
+            s.text(x0 + w + 9, y + 35, f"{v:,}", 17, weight=700 if i == 0 else 400)
+    s.save(name)
+
+
+def results(theme):
+    bars(theme, "results", "100 real pages", "100 real pages, picked at random. Shorter is better.", (NAME, "wigolo 0.4.0", "OpenClaw web_fetch"),
+         (("Passed something else off as the page", "pages, of 100", (7, 11, 12)), ("Lost a good page", "pages, of the 72 that could be read", (15, 13, 20)),
+          ("Time to read them all", "seconds, four at a time", (20, 120, 50))))
+
+
+def weight(theme):
+    bars(theme, "weight", "What the same work costs", "The same 12 pages and 4 searches. Shorter is better.", (NAME, "wigolo 0.4.0", "TinySearch 0.7.6"),
+         (("Memory while working", "MB, at its highest", (318, 1544, 1514)), ("Memory at rest", "MB, five minutes later", (196, 710, 971)),
+          ("Processor to read 12 pages", "seconds, all cores together", (8, 336, 67))))
 
 
 for LANGUAGE in ("en", "es"):
     for mode in THEMES:
-        for draw in (banner, flow, check, results) + ((crumbs,) if LANGUAGE == "en" else ()):      # no words in the crumbs
+        for draw in (banner, flow, check, results, weight) + ((crumbs,) if LANGUAGE == "en" else ()):      # no words in the crumbs
             draw(mode)

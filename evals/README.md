@@ -1,6 +1,6 @@
 # evals
 
-Three tests, from cheapest to most complete, and a check of how [papers](#papers) arrive. None needs a paid API: the model that answers and the one that grades can be local.
+Four tests, from cheapest to most complete, and a check of how [papers](#papers) arrive. None needs a paid API: the model that answers and the one that grades can be local.
 
 **Does a tool pass off something else as the page?** Needs only Docker; no search engine or real site takes part:
 ```bash
@@ -16,6 +16,12 @@ The pages are in `trust_pages.py`, each with the facts that must arrive. 51 inve
 
 We wrote the pages and corrected our reader with them (before that it handed over 16 of the 25), so the zeros only show that the check works. The
 next test, with real pages, is the one to look at.
+
+**What does each service cost, and does it bring the answer?** Needs Docker on Linux and [uv](https://docs.astral.sh/uv/). `rivals.sh` builds the image of wigolo with Chrome:
+```bash
+evals/rivals.sh && evals/rivals.sh remove
+evals/cost.py weight && evals/cost.py search 40 && evals/cost.py score
+```
 
 **Is the answer in what a search brings, and do agents answer better with it?**
 
@@ -74,6 +80,61 @@ Every verdict is in [real_pages.json](real_pages.json). What to know before quot
   the next part" was one: that made 29 lost pages instead of 15.
 - We wrote Miga and designed the test.
 - It is about reading, not about searching or about better answers. That has not been measured with this version yet.
+
+### Memory and processor
+23 December 2026, on a desktop with Linux and 56 threads. Every tool got the same 12 pages and 4 searches with the text of the pages, over MCP, three times, each
+time in new containers. Miga's figures include its SearXNG. Medians, with the lowest and highest of the three rounds:
+
+| | Miga | wigolo 0.4.0 | TinySearch 0.7.6 |
+|---|---|---|---|
+| Download | 176 MB | 746 MB (461 without the browser) | 417 MB |
+| Memory just started | 164 MB (164–204) | 171 MB (167–171) | 68 MB (68–96) |
+| Highest | 318 MB (295–359) | 1,544 MB (1,365–1,909) | 1,514 MB (1,336–1,573) |
+| 1 minute after working | 196 MB (194–198) | 857 MB (852–963) | 1,270 MB (1,145–1,416) |
+| 5 minutes after | 196 MB (194–198) | 710 MB (670–778) | 971 MB (887–1,163) |
+| Processor time, 12 pages | 8 s | 336 s (336–349) | 67 s (66–70) |
+| Processor time, 4 searches | 5 s (4–7) | 67 s (64–68) | 173 s (156–259) |
+| Processor at rest, of one core | 1% | 0.1% | 24% |
+
+`evals/cost.py weight` repeats it. What to know before quoting this:
+- **The others do more with it.** wigolo and TinySearch run an embedding model on what they read, and a browser for the pages that need one. Miga counts
+  words and opens no browser, so there are pages that it cannot read and they can.
+- Both ran with their default settings, except that wigolo's image had Chrome added: without it, it found almost nothing on this network.
+- wigolo publishes [its own figures](https://github.com/KnockOutEZ/wigolo/blob/main/docs/measurements.md#runtime-memory-and-timing) for version 0.3.4, on a Mac: up to 1,593 MB
+  in a search, and 714 MB more in its browser.
+
+### Searching, against wigolo
+23 December 2026. The same questions of SimpleQA Verified to both, over MCP, one search per question and 12 seconds between searches, in random order. wigolo ran
+two ways: reading 3 pages, its maximum, and as it comes, which opens none. Its cache was skipped, and Miga had none.
+
+There were three rounds, with new questions each time that had not been used while writing the code:
+
+| | | Answer in the text | Failed | Seconds: median | 9 of 10 under | Tokens: median |
+|---|---|---|---|---|---|---|
+| **1st**, 40 questions | Miga | 19 | 9 | 2.5 | 14.1 | 1,356 |
+| | wigolo, reading 3 pages | 21 | 7 | 3.8 | 4.0 | 3,357 |
+| | wigolo, as it comes | 21 | 8 | 0.9 | 2.6 | 1,786 |
+| **2nd**, 40 questions | Miga | 38 | 0 | 3.0 | 5.3 | 1,505 |
+| | wigolo, reading 3 pages | 29 | 4 | 3.8 | 4.4 | 3,417 |
+| | wigolo, as it comes | 27 | 4 | 0.9 | 2.6 | 1,804 |
+| **3rd**, 37 questions | Miga | 28 | 0 | 2.3 | 3.2 | 1,603 |
+| | wigolo, reading 3 pages | 21 | 3 | 3.8 | 4.5 | 3,377 |
+| | wigolo, as it comes | 20 | 4 | 0.9 | 1.8 | 1,797 |
+
+- **Between rounds we corrected Miga.** After the first, it learned to notice the engines that block by answering something else, which had made it lose the one
+  that worked. After the second, it stopped asking Yandex over HTTP/3, where searches hung at times. The 3rd round is the code as it is now.
+- **In the 3rd,** against wigolo reading pages, 8 answers were only in Miga's text and 1 only in wigolo's (sign test, p = 0.04); against wigolo as it comes, 9 and
+  1 (p = 0.02).
+- **As it comes, wigolo is faster:** it opens no page. Miga can do that too (`read_pages: false`), and in the 1st round it took the same time and brought fewer answers, 13
+  against 21.
+- The tool definitions, which every conversation pays for, take 393 tokens in Miga and 9,328 in wigolo, which has ten tools instead of two.
+
+Seconds, tokens and answers of each question: [cost.json](cost.json). `evals/cost.py search` repeats it with others. What to know before quoting this:
+- **One connection, on a day of heavy testing.** Yahoo and Brave were blocking Miga, and Bing often answered wigolo with something else. Elsewhere, or on another day,
+  either could do better.
+- "The answer in the text" looks for the reference answer letter by letter. A year may be there by chance, and an answer written another way does not count. It does not say
+  that an agent would answer better.
+- The questions ask for a single fact, in English. We wrote Miga and designed the test.
 
 ### Papers
 Does it say so when what arrived is not the paper? 23 December 2026. Two samples of DOIs: 45 journal articles since 1990, drawn at random by Crossref,

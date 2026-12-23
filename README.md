@@ -28,7 +28,7 @@ bread at the end, it says so.
 
 ## Install
 You need [Docker](https://docs.docker.com/get-started/get-docker/) 25 or newer (on Windows and macOS, Docker Desktop). Nothing is compiled or
-cloned. It takes about 480 MB of disk, and about 300 MB of memory at rest.
+cloned. It takes about 480 MB of disk, and 200 MB of memory at rest ([how that compares](evals/README.md#memory-and-processor)).
 
 ### Let your agent do it
 Paste this into Hermes, OpenClaw, Claude Code, Codex, or any other agent that can run commands:
@@ -75,13 +75,34 @@ What was tested and how, agents in containers or on other machines, and what the
 </picture>
 
 ## Results
+### What it costs to run
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-dark.svg">
+  <img alt="The same 12 pages and 4 searches. Memory while working, in MB: Miga 318, wigolo 1,544, TinySearch 1,514. Memory at rest five minutes later: 196, 710, 971. Processor seconds to read the 12 pages: 8, 336, 67." src="docs/img/weight-light.svg">
+</picture>
+
+Miga's figures include its SearXNG. The others do more with theirs: an embedding model of their own, and a browser for the pages that need one.
+
+### Finding the answer
+The same 37 factual questions to each one, over MCP, on 23 December 2026:
+
+| | The answer was in the text | Failed searches | Seconds, median | Tokens, median |
+|---|---|---|---|---|
+| **Miga** | **28** | **0** | 2.3 | **1,603** |
+| [wigolo](https://github.com/KnockOutEZ/wigolo), reading 3 pages | 21 | 3 | 3.8 | 3,377 |
+| wigolo, without opening pages (its default) | 20 | 4 | **0.9** | 1,797 |
+
+A first round went worse for Miga: 19 answers against 21, and 9 failed searches. It showed two faults, now corrected, and the questions were new each
+time. [All three rounds](evals/README.md#searching-against-wigolo).
+
+### Reading the right page
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/results-dark.svg">
   <img alt="100 real pages. Passed something else off as the page: Miga 7, wigolo 11, OpenClaw web_fetch 12. Lost a good page, of 72: 15, 13, 20. Seconds to read them all: 20, 120, 50." src="docs/img/results-light.svg">
 </picture>
 
 100 addresses drawn at random from Hacker News and Wikipedia, each read once by every tool on 22 December 2026, and judged without
-knowing which tool had read them. **It is not the best at everything:** [wigolo](https://github.com/KnockOutEZ/wigolo) opens a browser
+knowing which tool had read them. **It is not the best at everything:** wigolo opens a browser
 when it has to, so it lost fewer good pages. And 7 against 11 is a small difference, which could be chance.
 
 Do agents answer better with it? Not measured yet. How the test was done, its limits and every verdict: [evals/README.md](evals/README.md).

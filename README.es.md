@@ -27,7 +27,7 @@ Se llama Miga porque sigue el rastro hasta la página que pidió tu agente y, si
 
 ## Instalar
 Necesitas [Docker](https://docs.docker.com/get-started/get-docker/) 25 o más nuevo (en Windows y macOS, Docker Desktop). No se compila ni se
-clona nada. Ocupa unos 480 MB de disco y unos 300 MB de memoria en reposo.
+clona nada. Ocupa unos 480 MB de disco y 200 MB de memoria en reposo ([comparado con otros](evals/README.md#memory-and-processor)).
 
 ### Que lo haga tu agente
 Pega esto en Hermes, OpenClaw, Claude Code, Codex o cualquier otro agente que pueda ejecutar comandos:
@@ -73,13 +73,34 @@ Qué se probó y cómo, agentes en contenedores o en otra máquina, y qué cambi
 </picture>
 
 ## Resultados
+### Lo que cuesta tenerla
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-dark.es.svg">
+  <img alt="Las mismas 12 páginas y 4 búsquedas. Memoria al trabajar, en MB: Miga 318, wigolo 1.544, TinySearch 1.514. Memoria en reposo cinco minutos después: 196, 710, 971. Segundos de procesador para leer las 12 páginas: 8, 336, 67." src="docs/img/weight-light.es.svg">
+</picture>
+
+Lo de Miga incluye su SearXNG. Los otros hacen más con lo suyo: un modelo propio que compara textos y un navegador para las páginas que lo necesitan.
+
+### Encontrar la respuesta
+Las mismas 37 preguntas de datos a cada uno, por MCP, el 23 de diciembre de 2026:
+
+| | La respuesta venía en el texto | Búsquedas fallidas | Segundos (mediana) | Tokens (mediana) |
+|---|---|---|---|---|
+| **Miga** | **28** | **0** | 2.3 | **1,603** |
+| [wigolo](https://github.com/KnockOutEZ/wigolo), leyendo 3 páginas | 21 | 3 | 3.8 | 3,377 |
+| wigolo, sin abrir páginas (como viene) | 20 | 4 | **0.9** | 1,797 |
+
+En una primera ronda a Miga le fue peor: 19 respuestas contra 21, y 9 búsquedas fallidas. Sirvió para encontrar dos fallos, ya corregidos, y las
+preguntas fueron nuevas cada vez. [Las tres rondas](evals/README.md#searching-against-wigolo) (en inglés).
+
+### Leer la página correcta
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/results-dark.es.svg">
   <img alt="100 páginas reales. Dio otra cosa como si fuera la página: Miga 7, wigolo 11, web_fetch de OpenClaw 12. Perdió una página buena, de 72: 15, 13, 20. Segundos en leerlas todas: 20, 120, 50." src="docs/img/results-light.es.svg">
 </picture>
 
 100 direcciones sacadas al azar de Hacker News y Wikipedia, leídas una vez por cada herramienta el 22 de diciembre de 2026 y juzgadas sin
-saber quién había leído cada una. **No es la mejor en todo:** [wigolo](https://github.com/KnockOutEZ/wigolo) abre un navegador cuando hace falta
+saber quién había leído cada una. **No es la mejor en todo:** wigolo abre un navegador cuando hace falta
 y por eso perdió menos páginas buenas. Y 7 contra 11 es una diferencia pequeña, que puede ser casualidad.
 
 ¿Los agentes responden mejor con ella? Aún no se ha medido. Cómo se hizo la prueba, sus límites y cada veredicto: [evals/README.md](evals/README.md).
