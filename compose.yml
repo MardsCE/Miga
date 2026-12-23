@@ -1,3 +1,5 @@
+# Miga, complete in one file. To start it or update it: docker compose up -d --wait
+# Every setting has a default. To change one, see .env.example.
 name: miga
 
 services:
@@ -5,12 +7,60 @@ services:
     # 2026.12.22-3d7dbb6a3. Pinned: scrapers change often. After updating it, run evals/probe.py again.
     image: searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6
     restart: unless-stopped
+    # Its settings travel in a variable: this way no other file is needed, and compose notices when they change.
+    # It also wants a secret. Only our server can reach it, so a new one at every start will do.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        printf %s "$$SETTINGS" > /etc/searxng/settings.yml
+        export SEARXNG_SECRET=$$(head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n")
+        exec /usr/local/searxng/entrypoint.sh
     environment:
-      SEARXNG_SECRET: ${SEARXNG_SECRET:?run ./install.sh, or copy .env.example to .env and fill it in}
-    volumes:
-      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
-    labels:
-      settings: "${SETTINGS_SUM:-}"     # set by install.sh: a changed file does not restart a container by itself
+      # These engines passed the probe in docs/how-it-works.md. Pacing, cooldowns and the cache live in miga/search.py.
+      SETTINGS: |
+        use_default_settings:
+          engines:
+            keep_only: [yahoo, yandex, duckduckgo, brave]
+
+        general:
+          instance_name: Miga
+          enable_metrics: true
+
+        server:
+          limiter: false
+          public_instance: false
+          image_proxy: false
+
+        search:
+          safe_search: 0
+          autocomplete: ""
+          formats: [json]
+          # Cooldowns are decided in one place only. With SearXNG's own on top, each block counted twice.
+          ban_time_on_fail: 0
+          max_ban_time_on_fail: 0
+          suspended_times:
+            SearxEngineAccessDenied: 0
+            SearxEngineCaptcha: 0
+            SearxEngineTooManyRequests: 0
+            cf_SearxEngineCaptcha: 0
+            cf_SearxEngineAccessDenied: 0
+            recaptcha_SearxEngineCaptcha: 0
+
+        outgoing:
+          request_timeout: 6.0
+          max_request_timeout: 10.0
+
+        engines:
+          - name: yahoo
+            disabled: false
+            weight: 2        # ranked first: on traced queries it had the reference page in the top 10 more often than Yandex
+          - name: yandex
+            disabled: false
+          - name: duckduckgo
+            disabled: false
+          - name: brave
+            disabled: false
     healthcheck:
       test: [CMD, wget, -qO-, "http://127.0.0.1:8080/healthz"]
       interval: 30s
@@ -21,19 +71,19 @@ services:
       options: {max-size: 5m, max-file: "2"}
 
   server:
-    build: .
+    image: ghcr.io/mardsce/miga:0.1.0
     restart: unless-stopped
     depends_on:
       searxng: {condition: service_healthy}
     environment:
-      CONTACT: ${CONTACT:-}
-      ARCHIVE: ${ARCHIVE:-0}
-      REDDIT: ${REDDIT:-0}
-      ENGINES: ${ENGINES:-}
-      CACHE_HOURS: ${CACHE_HOURS:-24}
-      HOSTS: ${HOSTS:-}
+      CONTACT: ${MIGA_CONTACT:-}
+      ARCHIVE: ${MIGA_ARCHIVE:-0}
+      REDDIT: ${MIGA_REDDIT:-0}
+      ENGINES: ${MIGA_ENGINES:-}
+      CACHE_HOURS: ${MIGA_CACHE_HOURS:-24}
+      HOSTS: ${MIGA_HOSTS:-}
     ports:
-      - "${BIND:-127.0.0.1}:${PORT:-8890}:8890"
+      - "${MIGA_BIND:-127.0.0.1}:${MIGA_PORT:-8890}:8890"
     networks:
       default:
         aliases: [miga]     # other containers: join the network miga_default and use http://miga:8890

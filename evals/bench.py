@@ -70,7 +70,7 @@ class Miga(Local):
     def provenance(self):
         # Code and configuration decide the score, so the manifest must tell one version from another.
         h, root = hashlib.sha256(), HERE.parent
-        for f in [root / "searxng/settings.yml", root / "compose.yml", *sorted((root / "miga").glob("*.py"))]:
+        for f in [root / "compose.yml", *sorted((root / "miga").glob("*.py"))]:
             h.update(f.read_bytes())
         return {**super().provenance(), "stack_sha256": h.hexdigest()[:16]}
 

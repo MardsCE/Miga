@@ -1,0 +1,25 @@
+"""What people download has to agree with itself: one version everywhere, and a compose.yml that survives a Windows pipe."""
+import json
+import re
+import tomllib
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+read = lambda name: (ROOT / name).read_text(encoding="utf-8")
+
+
+class Release(unittest.TestCase):
+    def test_one_version_everywhere(self):
+        version = tomllib.loads(read("pyproject.toml"))["project"]["version"]
+        found = {"compose.yml": re.search(r"image: ghcr\.io/mardsce/miga:(\S+)", read("compose.yml"))[1],
+                 "server.py": re.search(r'"miga", version="([^"]+)"', read("miga/server.py"))[1],
+                 "hermes": re.search(r'^version: "?([^"\n]+)', read("plugins/hermes/plugin.yaml"), re.M)[1],
+                 "openclaw": json.loads(read("plugins/openclaw/package.json"))["version"]}
+        self.assertEqual(found, dict.fromkeys(found, version))
+
+    def test_compose_is_plain_ascii(self):
+        self.assertTrue(read("compose.yml").isascii(), "Windows PowerShell 5 turns anything else into ? when it goes through a pipe")
+
+    def test_compose_needs_no_other_file(self):
+        self.assertNotRegex(read("compose.yml"), r"(?m)^\s*(build|env_file|file):|- \./")

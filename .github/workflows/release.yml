@@ -1,0 +1,62 @@
+# Every push is tested. A tag such as v0.1.0 is also published, but only after downloading and starting it as a user would.
+name: test and release
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1     # v7.0.1
+      - name: Install it from this copy
+        run: ./install.sh
+      - name: Unit tests, with the Python and the packages of the image
+        run: |
+          image=$(sed -n 's/^ *image: *\(ghcr\.io[^ ]*\).*/\1/p' compose.yml)
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 "$image" \
+            /app/.venv/bin/python -m unittest discover -t . tests
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1     # v7.0.1
+      - name: The tag has to be the version in compose.yml
+        run: |
+          image=$(sed -n 's/^ *image: *\(ghcr\.io[^ ]*\).*/\1/p' compose.yml)
+          [ "$GITHUB_REF_NAME" = "v${image##*:}" ]
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Build for Intel and ARM, and upload
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker run --rm --privileged tonistiigi/binfmt --install arm64
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 --push -t "$IMAGE" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" .
+          docker logout ghcr.io
+      - name: Download it without an account, on both processors
+        run: |
+          for p in arm64 amd64; do
+            docker pull --platform "linux/$p" "$IMAGE" || {
+              echo "::error::Nobody can download the image yet. Make the package public (your GitHub profile, Packages, miga, Package settings) and run this job again."
+              exit 1; }
+            docker run --rm --network none --platform "linux/$p" "$IMAGE" .venv/bin/python -c "import miga.server, miga.extract"
+          done
+      - name: Start it as a user would, from an empty folder
+        run: |
+          cd "$(mktemp -d)"
+          docker compose -f - up -d --wait < "$GITHUB_WORKSPACE/compose.yml"
+          curl -fsS http://127.0.0.1:8890/ | grep "Miga is running"
+      - name: Publish. From here on, it is what everyone installs
+        run: gh release create "$GITHUB_REF_NAME" compose.yml install.sh --generate-notes

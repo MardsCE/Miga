@@ -24,23 +24,39 @@ Se llama Miga porque sigue el rastro hasta la página que pidió tu agente y, si
 </picture>
 
 ## Instalar
-Necesitas Docker (Linux, o Docker Desktop en macOS y en Windows con WSL; por ahora probado en Linux). Ocupa unos 530 MB de disco y unos
-300 MB de memoria en reposo.
+Necesitas [Docker](https://docs.docker.com/get-started/get-docker/) 25 o más nuevo (en Windows y macOS, Docker Desktop). No se compila ni se
+clona nada. Ocupa unos 480 MB de disco y unos 300 MB de memoria en reposo.
 
-```console
-$ ./install.sh
-✓ Miga is searching at http://127.0.0.1:8890
-  Agents found here: claude codex opencode cursor vscode hermes
-  Connect one with ./install.sh claude, or all of them with ./install.sh all
+### Que lo haga tu agente
+Pega esto en Hermes, OpenClaw, Claude Code, Codex o cualquier otro agente que pueda ejecutar comandos:
+
+```text
+Instálate Miga siguiendo esta guía:
+https://raw.githubusercontent.com/MardsCE/miga/HEAD/docs/agent-install.md
 ```
 
-Eso es todo. Para actualizar: `git pull` y otra vez `./install.sh`. Para deshacer: `./install.sh remove claude` le devuelve a ese agente lo que
-tenía, y `./install.sh remove` detiene el servicio. Abre http://127.0.0.1:8890 para ver si está funcionando.
+### O con un comando
+**Linux, macOS o Windows con WSL.** Al final, [tu agente](#funciona-con), o varios:
+
+```bash
+curl -fsSL https://github.com/MardsCE/miga/releases/latest/download/install.sh | bash -s hermes
+```
+
+**Windows, en PowerShell.** Después conecta tu agente con [su comando](docs/agent-install.md#commands-by-agent):
+
+```powershell
+irm https://github.com/MardsCE/miga/releases/latest/download/compose.yml | docker compose -f - up -d --wait
+```
+
+**Para actualizar,** repite el mismo comando. **Para deshacerlo,** `~/.miga/install.sh remove hermes` le devuelve a ese agente lo que tenía, y
+`~/.miga/install.sh remove` detiene el servicio (en Windows, `docker compose -p miga down`). Abre http://127.0.0.1:8890 para ver si está funcionando.
+
+Probado en Linux. En macOS y Windows es la misma imagen, pero nadie lo ha probado todavía: [cuéntanos](https://github.com/MardsCE/miga/issues) qué tal.
 
 ## Funciona con
 | | |
 |---|---|
-| **Un comando:** `./install.sh NOMBRE` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
+| **Un comando:** `install.sh NOMBRE` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
 | **Cualquiera con MCP** | `http://127.0.0.1:8890/mcp`, o un [comando](docs/connect.md#mcp-by-command) si solo acepta comandos |
 | **Cualquiera que permita poner un SearXNG** (Open WebUI, LangChain...) | `http://127.0.0.1:8890` |
 | **Cualquiera que permita poner un Firecrawl** (sus clientes oficiales de Python y JavaScript...) | `http://127.0.0.1:8890` y cualquier clave |
@@ -84,7 +100,8 @@ Quizá te convenga más otra cosa: [docs/landscape.md](docs/landscape.md).
 | | |
 |---|---|
 | `miga/` | El servicio: búsqueda, lectura, API HTTP y MCP |
-| `searxng/` | La configuración de SearXNG |
+| `compose.yml`, `install.sh` | Todo lo que se instala, con la configuración de SearXNG dentro |
+| `.github/` | Prueba cada cambio y publica la imagen solo después de probarla |
 | `plugins/` | Los plugins de Hermes y OpenClaw |
 | `evals/` | Las pruebas comparativas y cómo repetirlas |
 | `tests/` | `uv sync && .venv/bin/python -m unittest discover -t . tests` |

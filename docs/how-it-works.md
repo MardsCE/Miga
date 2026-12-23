@@ -15,7 +15,7 @@ This service sits in front of it and adds:
   | block (CAPTCHA, 403, 429) | 3 min | 1 h |
 
   Rests survive a restart. If the first round brings nothing, or nothing to do with the query, a second one tries the remaining engines.
-- **A cache** (SQLite, 24 h; `CACHE_HOURS`). Empty answers are not stored. Identical queries at the same moment go out once.
+- **A cache** (SQLite, 24 h; `MIGA_CACHE_HOURS`). Empty answers are not stored. Identical queries at the same moment go out once.
 - **503 with the reason when the engines failed.** "They blocked us" is not "there is nothing about this"; the latter is
   still a 200 with no results.
 - **400 for an engine that does not exist.** SearXNG silently queries all of them instead.
@@ -44,7 +44,7 @@ Probe of 22 Dec 2026, 15 SimpleQA Verified questions, from one home connection:
 In an earlier pass of 10 questions google, qwant, startpage, yep, gmx and 14 others also returned nothing. Marginalia asks
 for an API key. Wikipedia and Wikidata require a public contact address that Wikimedia receives.
 
-Your network may differ: `evals/probe.py` repeats this test, and `ENGINES` in `.env` picks the engines. The SearXNG image is
+Your network may differ: `evals/probe.py` repeats this test, and `MIGA_ENGINES` in `.env` picks the engines. The SearXNG image is
 pinned by digest; after updating it, run the probe again.
 
 ## Reading (`miga/reader.py`, `extract.py`, `passages.py`)
@@ -55,7 +55,7 @@ pinned by digest; after updating it, run the probe again.
    agent are usually planted.
 3. **Select**: given a query, it returns only the passages that match it (BM25), each with its heading. A table that
    matches is returned whole up to 4,000 characters; in longer ones, every piece repeats the header row.
-4. **Fall back**, only with `ARCHIVE=1`, to the Internet Archive when a page is blocked or gone, and say so, with the date of
+4. **Fall back**, only with `MIGA_ARCHIVE=1`, to the Internet Archive when a page is blocked or gone, and say so, with the date of
    the copy. It is off by default because it tells a third party what is being read. It takes several seconds, so it never
    happens while searching. URLs with a query string are never sent there, because they may carry private data.
 
@@ -97,7 +97,7 @@ fails and says why. Snippets of its posts still arrive from the search engines, 
 [tests/test_reddit_off.py](../tests/test_reddit_off.py) checks that no request leaves.
 
 The reader for it is kept (`social.py`), in case Reddit lets programs in again. It uses the page Reddit publishes for embedding posts
-elsewhere, and `REDDIT=1` in `.env` switches it on, on two conditions: its `robots.txt` is asked first and has to allow it, and a single
+elsewhere, and `MIGA_REDDIT=1` in `.env` switches it on, on two conditions: its `robots.txt` is asked first and has to allow it, and a single
 refusal switches it off until the service is restarted. There is one request a minute at most.
 
 | | What arrives | What does not |

@@ -1,0 +1,2 @@
+# Git for Windows would turn line endings into CRLF, and then install.sh does not run.
+* text=auto eol=lf

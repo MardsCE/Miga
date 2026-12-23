@@ -4,7 +4,8 @@ The service has one address, `http://127.0.0.1:8890`, and speaks four formats on
 agent accepts, one of them usually fits without installing anything in the agent.
 
 ## With the installer
-`./install.sh NAME` (several names at once, or `all` for every agent it finds). `./install.sh remove NAME` undoes it.
+`install.sh NAME` (several names at once, or `all` for every agent it finds). `install.sh remove NAME` undoes it. It lives in `~/.miga`, or in your copy of
+the repository, where `./install.sh` runs the code that is there.
 
 | name | what it does | tested with |
 |---|---|---|
@@ -77,10 +78,11 @@ docker network connect miga_default YOUR_CONTAINER      # then: http://miga:8890
 With Docker Desktop, `http://host.docker.internal:8890` also works.
 
 ## From another machine
-In `.env`, set `BIND=0.0.0.0` and add the name or address you will call it by to `HOSTS`; then run `./install.sh` again. **There is no password:**
+In `~/.miga/.env`, set `MIGA_BIND=0.0.0.0`, and in `MIGA_HOSTS` the name or address you will call it by; then run `~/.miga/install.sh` again. All the settings:
+[.env.example](../.env.example). On Windows they are environment variables (`setx MIGA_BIND 0.0.0.0`). **There is no password:**
 trusted networks only. In Hermes the address goes in `MIGA_URL`, and in OpenClaw in `plugins.entries.miga.config.baseUrl`.
 
 ## If it does not work
 1. Open http://127.0.0.1:8890: it says whether it can search, and which engines are resting.
-2. `docker compose logs server` in this folder.
-3. "host not allowed": the name you call it by is missing from `HOSTS` in `.env`.
+2. `docker compose -p miga logs server`.
+3. "host not allowed": the name you call it by is missing from [`MIGA_HOSTS`](#from-another-machine).
