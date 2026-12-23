@@ -1,7 +1,9 @@
 """python -m unittest discover -t . tests   (no network)"""
+import http.client
 import threading
 import time
 import unittest
+from unittest import mock
 
 from miga import search as s
 
@@ -24,10 +26,15 @@ class SearchTest(unittest.TestCase):
     def make(self, answer, pace=None, store=None):
         self.clock, self.calls = Clock(), []
         def query(q, engines, extra):
-            self.calls.append(engines)
+            self.calls.append((self.clock.t, *engines))
             return answer(engines)
         self.scheduler = s.Scheduler(pace or {"a": 1, "b": 10}, self.clock, store)
         return s.Search(self.scheduler, self.cache("searches", 3600), query, self.clock.sleep)
+
+    def asked(self):
+        """Who was asked at each moment. Every engine gets its own request."""
+        self.assertTrue(all(len(c) == 2 for c in self.calls))
+        return ["".join(sorted(n for t, n in self.calls if t == when)) for when in sorted({t for t, _ in self.calls})]
 
     def cache(self, *a, **k):
         c = s.Cache(":memory:", *a, **k)
@@ -38,14 +45,14 @@ class SearchTest(unittest.TestCase):
         x = self.make(fine)
         for i in range(3):
             x.search({"q": "abc"[i]})
-        self.assertEqual(self.calls, [["a", "b"], ["a"], ["a"]])
+        self.assertEqual(self.asked(), ["ab", "a", "a"])
         self.assertEqual(self.clock.t, 1002)       # waited for "a" twice, 1 s each
 
     def test_waits_briefly_for_a_second_engine(self):
         x = self.make(fine)
         self.scheduler.engines["b"].free_at = self.clock.t + 1
         x.search({"q": "x"})
-        self.assertEqual(self.calls, [["a", "b"]])
+        self.assertEqual(self.asked(), ["ab"])
 
     def test_cache_skips_empty_answers(self):
         x = self.make(fine)
@@ -132,7 +139,7 @@ class SearchTest(unittest.TestCase):
         x = self.make(lambda e: fine(e) if "b" in e else {"results": [], "unresponsive_engines": [["a", "timeout"]]})
         self.scheduler.engines["b"].free_at = self.clock.t + 2
         d = x.search({"q": "x"})
-        self.assertEqual(self.calls, [["a"], ["b"]])
+        self.assertEqual(self.asked(), ["a", "b"])
         self.assertTrue(d["results"])
         self.assertEqual(d["unresponsive_engines"], [["a", "timeout"]])
 
@@ -141,7 +148,7 @@ class SearchTest(unittest.TestCase):
         x = self.make(lambda e: {"results": [], "unresponsive_engines": [slow.pop()]} if slow else fine(e))
         self.scheduler.engines["b"].free_at = self.clock.t + 15
         d = x.search({"q": "x"})
-        self.assertEqual((self.calls, self.clock.t), ([["a"], ["a"]], 1003))
+        self.assertEqual((self.asked(), self.clock.t), (["a", "a"], 1003))
         self.assertEqual((len(d["results"]), d["unresponsive_engines"]), (1, []))
 
     def decoys(self, *odd):
@@ -206,10 +213,12 @@ class SearchTest(unittest.TestCase):
         self.assertIsNone(s.outage({"results": results("a"), "unresponsive_engines": [["b", "429"]]}))
 
     def test_searxng_down_does_not_punish_engines(self):
-        def broken(e): raise OSError("refused")
-        x = self.make(broken)
-        self.assertIn("searxng", x.search({"q": "x"})["unresponsive_engines"][0][1])
-        self.assertEqual(self.scheduler.engines["a"].failures, 0)
+        for error in (OSError("refused"), http.client.IncompleteRead(b"")):
+            with self.subTest(error):
+                def broken(e): raise error
+                x = self.make(broken)
+                self.assertIn("searxng", x.search({"q": "x"})["unresponsive_engines"][0][1])
+                self.assertEqual(self.scheduler.engines["a"].failures, 0)
 
     def test_bad_requests(self):
         for p in ({"q": " "}, {"q": "x", "engines": "a,wikipedia"}, {"q": "x", "format": "html"}, {"q": "x", "categories": "images"}):
@@ -223,8 +232,8 @@ class SearchTest(unittest.TestCase):
         x = self.make(slow)
         threads = [threading.Thread(target=x.search, args=({"q": "x"},)) for _ in range(8)]
         [t.start() for t in threads]; [t.join() for t in threads]
-        self.assertEqual(len(self.calls), 1)
-        self.assertEqual(x.in_flight, {})
+        self.assertEqual(self.asked(), ["ab"])
+        self.assertEqual((len(self.calls), x.in_flight), (2, {}))
 
     def junk(self, *good, engine="a"):
         """Engine "a" answers with something else; "b", with what was asked."""
@@ -240,7 +249,7 @@ class SearchTest(unittest.TestCase):
         x = self.make(lambda e: fine(e) if "b" in e else self.junk())
         self.scheduler.engines["b"].free_at = self.clock.t + 5
         d = x.search({"q": "Rosenblatt award 2010"})
-        self.assertEqual(self.calls, [["a"], ["b"]])
+        self.assertEqual(self.asked(), ["a", "b"])
         self.assertEqual([r["title"] for r in d["results"]], ["rosenblatt award"])
 
     def test_if_they_do_no_better_the_agent_is_warned_and_nothing_is_hidden(self):
@@ -248,6 +257,64 @@ class SearchTest(unittest.TestCase):
         d = x.search({"q": "Rosenblatt award 2010"})
         self.assertEqual(len(d["results"]), 1)
         self.assertRegex(s.warnings(d), "may not be about your query: the closest one has only 0%")
+
+
+    def many(self, engine, n=6):
+        return {"results": [{"url": f"http://{engine}{i}", "title": f"rosenblatt award {i}", "content": "", "engines": [engine]} for i in range(n)], "unresponsive_engines": []}
+
+    def timed(self, delays, answers):
+        def answer(engines):
+            time.sleep(delays[engines[0]])
+            return answers[engines[0]]
+        return self.make(answer, {"a": 1, "b": 1})
+
+    def wait_for(self, what):
+        for _ in range(100):
+            if what():
+                return
+            time.sleep(.02)
+        self.fail("it never happened")
+
+    def test_an_engine_that_hangs_does_not_hold_up_the_others(self):
+        for late, rests in ((self.many("b"), False), ({"results": [], "unresponsive_engines": [["b", "CAPTCHA"]]}, True)):
+            with self.subTest(rests=rests), mock.patch.object(s, "LATE_S", .1):
+                x = self.timed({"a": 0, "b": .6}, {"a": self.many("a"), "b": late})
+                t = time.monotonic()
+                d = x.search({"q": "rosenblatt award"})
+                self.assertLess(time.monotonic() - t, .5)
+                self.assertEqual({e for r in d["results"] for e in r["engines"]}, {"a"})
+                self.assertEqual(d["unresponsive_engines"], [["b", s.LATE]])
+                b = self.scheduler.engines["b"]
+                self.assertEqual((b.served, b.cooling, b.failures), (0, False, 0))       # nothing is held against it for being slow...
+                self.wait_for(lambda: b.cooling if rests else b.served)                  # ...and what it answers in the end counts
+                self.assertEqual((b.served, b.failures), (0, 1) if rests else (1, 0))
+
+    def test_a_late_answer_about_something_else_counts_as_one(self):
+        with mock.patch.object(s, "LATE_S", .05):
+            x = self.timed({"a": 0, "b": .2}, {"a": self.many("a"), "b": self.junk(engine="b")})
+            b = self.scheduler.engines["b"]
+            for i in (1, 2):
+                x.search({"q": f"rosenblatt award {i}"})
+                self.wait_for(lambda: b.odd == i)
+                self.clock.t += 5
+            self.assertEqual((b.error, b.cooling), (s.DECOY, True))
+
+    def test_the_others_are_waited_for_until_one_finds_what_was_asked(self):
+        for first in (self.junk(), self.many("a", 2), {"results": [], "unresponsive_engines": [["a", "timeout"]]}):
+            with self.subTest(first), mock.patch.object(s, "LATE_S", 0):
+                x = self.timed({"a": 0, "b": .2}, {"a": first, "b": self.many("b")})
+                self.assertEqual(len([r for r in x.search({"q": "rosenblatt award"})["results"] if r["engines"] == ["b"]]), 6)
+
+    def test_answers_are_put_together_as_searxng_does(self):
+        def one(engine, weight, *urls):
+            return {"query": "q", "suggestions": [engine, "both"], "answers": [], "unresponsive_engines": [], "results": [
+                {"url": u, "title": engine * n, "content": "", "engine": engine, "engines": [engine], "positions": [n], "score": weight / n, "template": "default.html",
+                 "publishedDate": "2020" if engine == "b" else None} for n, u in enumerate(urls, 1)]}
+        d = s.merge([one("a", 2, "http://x.org/1", "https://x.org/2"), one("b", 1, "https://x.org/3", "https://x.org/1")])
+        self.assertEqual([(r["url"], r["score"], r["engines"], r["positions"]) for r in d["results"]],
+                         [("https://x.org/1", 6, ["a", "b"], [1, 2]), ("https://x.org/2", 1, ["a"], [2]), ("https://x.org/3", 1, ["b"], [1])])
+        self.assertEqual((d["results"][0]["title"], d["results"][0]["publishedDate"]), ("bb", "2020"))       # the longest title, and what the first one lacks
+        self.assertEqual((d["query"], d["suggestions"]), ("q", ["a", "both", "b"]))
 
 
 if __name__ == "__main__":

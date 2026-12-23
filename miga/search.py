@@ -1,16 +1,20 @@
 """Search on top of SearXNG: cache, per-engine pacing, cooldowns, and failures that look like failures.
 
-SearXNG sends every query to every engine at once, which is how an instance gets blocked. Here each
-query only uses the engines whose turn it is, and an engine that blocks us rests longer every time.
+SearXNG sends every query to every engine at once, which is how an instance gets blocked, and answers when the slowest one does.
+Here each query only uses the engines whose turn it is, each with a request of its own, and an engine that blocks us rests longer
+every time.
 """
 import json
+import math
 import os
+import queue
 import sqlite3
 import threading
 import time
 import urllib.parse
 import urllib.request
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 from . import related
 
@@ -23,6 +27,11 @@ PACE = {"yahoo": 2.0, "yandex": 1.0, "duckduckgo": 15.0, "brave": 45.0}
 GRACE_S = 1.5       # wait this long for an engine that is about to be free: two engines find more than one
 MAX_WAIT_S = 20.0   # with nothing to show, a late answer beats none
 SECOND_WAIT_S = 6.0  # with something to show already
+
+# Once an engine has found what was asked, the others get this long. Of 122 answers of healthy engines, one came more than half a second behind the
+# first; one that hangs took all of its 4 s.
+LATE_S, FEW = 0.5, 5
+LATE = "slower than the others"
 
 # Cooldown after a failure, by kind: (first, longest) in seconds. It doubles with each failure in a row.
 COOLDOWN = {"network": (3, 60), "error": (60, 900), "block": (180, 3600)}
@@ -90,18 +99,19 @@ class Scheduler:
                 e.requests += 1
             return [e.name for e in ready], wait
 
-    def record(self, used, results, failed, query, plain=True):
+    def record(self, used, results, failed, query, plain=True, others=0.0):
         """The engines that failed, with the reason: those SearXNG reports, and those that keep answering something else.
-        Finding nothing says little of an engine unless the search was `plain`: not every one takes operators, quotes, dates or Chinese."""
+        Finding nothing says little of an engine unless the search was `plain`: not every one takes operators, quotes, dates or Chinese.
+        `others`: how close to the query the engines that are not in `used` came, when this is about one that answered later."""
         near = {n: related.closest(query, [r for r in results if n in r.get("engines", [])]) for n in used if n not in failed}
         failed = dict(failed)
         with self.lock:
-            now = self.clock()
+            now, best = self.clock(), max([others, *near.values()])
             for name, n in near.items():
                 e = self.engines[name]
                 if n >= related.ASK_OTHERS:
                     e.odd = 0
-                elif plain and max(near.values()) >= related.FOUND:
+                elif plain and best >= related.FOUND:
                     e.odd += 1
                     if e.odd >= DECOYS:
                         failed[name] = DECOY
@@ -116,7 +126,7 @@ class Scheduler:
                         continue
                     e.failures += 1
                     kind, n = failure_kind(failed[name]), e.failures
-                    if kind != "block" and n > 2 and any(near.get(x, 0) >= related.ASK_OTHERS for x in used if x not in failed):
+                    if kind != "block" and n > 2 and max([others, *(near.get(x, 0) for x in used if x not in failed)]) >= related.ASK_OTHERS:
                         kind, n = "block", n - 2    # the others find things and this one keeps failing: it is shutting us out
                     if kind == "block":
                         e.slowdown = min(e.slowdown * 2, MAX_SLOWDOWN)
@@ -188,13 +198,48 @@ def query_searxng(q, engines, extra):
         return json.load(r)
 
 
+def merge(answers):
+    """The answers of several engines as one, as SearXNG does it: a page that several found adds up its places and counts more."""
+    d = {**answers[0]} if answers else {}
+    for key in ("answers", "corrections", "infoboxes", "suggestions"):
+        if key in d:
+            every = [x for a in answers for x in a.get(key, ())]
+            d[key] = [x for i, x in enumerate(every) if x not in every[:i]]
+    pages = {}
+    for a in answers:
+        for place, r in enumerate(a["results"], 1):
+            places = r.get("positions") or [place]
+            weight = r.get("score", 0) / (len(places) * sum(1 / p for p in places)) or 1        # its engine's, set in compose.yml
+            _, *address = urllib.parse.urlsplit(r["url"])
+            key = (*address, r.get("template"), r.get("img_src") or "")
+            if (first := pages.get(key)) is None:
+                pages[key] = [r, places, weight]
+                continue
+            old, before, times = first
+            new = {**r, **{k: v for k, v in old.items() if v not in (None, "")}, "engines": [*dict.fromkeys([*old["engines"], *r["engines"]])]}
+            for k in ("title", "content"):
+                new[k] = max(old.get(k) or "", r.get(k) or "", key=len)
+            if r["url"].startswith("https:"):
+                new |= {k: r[k] for k in ("url", "parsed_url") if k in r}
+            pages[key] = [new, before + places, times * weight]
+    if len(answers) > 1:
+        for r, places, weight in pages.values():
+            r["positions"], r["score"] = places, weight * len(places) * math.fsum(1 / p for p in places)
+    d["results"] = [r for r, *_ in pages.values()]
+    if len(answers) > 1:
+        d["results"].sort(key=lambda r: -r["score"])
+    return d
+
+
 class Search:
     def __init__(self, scheduler, cache, query=query_searxng, sleep=time.sleep):
         self.scheduler, self.cache, self.query, self.sleep = scheduler, cache, query, sleep
+        self.pool = ThreadPoolExecutor(32, "engine")
         self.recent = deque(maxlen=5)          # did the latest real searches return anything?
         self.in_flight, self.lock = {}, threading.Lock()
 
     def close(self):
+        self.pool.shutdown(wait=False, cancel_futures=True)
         self.cache.close()
         if self.scheduler.store:
             self.scheduler.store.close()
@@ -229,6 +274,46 @@ class Search:
                 if not turn[1]:
                     del self.in_flight[key]
 
+    def _ask(self, q, used, extra, plain):
+        """Each engine on its own, all at once: (what they found together, the ones that failed and why). When one has found what was asked,
+        the others get LATE_S more. An answer that comes after that only tells how its engine is doing."""
+        answers, lock, best = queue.SimpleQueue(), threading.Lock(), None
+
+        def ask(name):
+            try:
+                found = self.query(q, [name], extra)
+            except Exception as e:      # SearXNG itself is down: not the engine's fault. Whatever it was, somebody is waiting for an answer
+                found = {"results": [], "down": f"searxng: {e!r}"[:120]}
+            with lock:
+                if best is None:
+                    return answers.put((name, found))
+            if "down" not in found:
+                self.scheduler.record([name], found["results"], failures(found), q, plain, best)
+
+        def failures(*found):
+            return {n: why for f in found for n, why in f.get("unresponsive_engines", []) if n in used}
+
+        for name in used:
+            self.pool.submit(ask, name)
+        got, end = {}, None
+        while len(got) < len(used):
+            try:
+                name, found = answers.get(timeout=None if end is None else max(0, end - time.monotonic()))
+            except queue.Empty:
+                break
+            got[name] = found
+            if end is None and len(found["results"]) >= FEW and related.closest(q, found["results"]) >= related.FOUND:
+                end = time.monotonic() + LATE_S
+        with lock:
+            while not answers.empty():
+                got.update([answers.get()])
+            down = {n: f["down"] for n, f in got.items() if "down" in f}
+            heard = [n for n in used if n in got and n not in down]
+            together = merge([got[n] for n in heard])
+            best = related.closest(q, together["results"])
+        bad = self.scheduler.record(heard, together["results"], failures(*(got[n] for n in heard)), q, plain)
+        return together, best, {**bad, **down, **{n: LATE for n in used if n not in got}}
+
     def _run(self, q, names, extra, key):
         failed, pending = {}, names
         plain = not ('"' in q or related.OPERATORS.search(q) or related.UNSPACED.search(q) or extra.keys() & {"pageno", "time_range"})
@@ -244,18 +329,12 @@ class Search:
                 break
             if wait > 0:
                 self.sleep(wait)
-            try:
-                found = self.query(q, used, extra)
-                bad = {n: why for n, why in found.get("unresponsive_engines", []) if n in used}
-                bad = self.scheduler.record(used, found["results"], bad, q, plain)
-                closest = related.closest(q, found["results"])
-                if closest >= related.FOUND:        # what only an engine that answered something else brings would come first
-                    odd = {n for n in used if self.scheduler.engines[n].odd}
-                    found["results"] = [r for r in found["results"] if set(r.get("engines", [])) - odd or not r.get("engines")]
-                if not d["results"] or closest > d["closest"]:
-                    d = {**found, "closest": round(closest, 2)}
-            except (OSError, ValueError) as e:      # SearXNG itself is down: not the engines' fault
-                bad = {n: f"searxng: {e!r}"[:120] for n in used}
+            found, closest, bad = self._ask(q, used, extra, plain)
+            if closest >= related.FOUND:        # what only an engine that answered something else brings would come first
+                odd = {n for n in used if self.scheduler.engines[n].odd}
+                found["results"] = [r for r in found["results"] if set(r.get("engines", [])) - odd or not r.get("engines")]
+            if not d["results"] or closest > d["closest"]:
+                d = {"query": q, **found, "closest": round(closest, 2)}
             for n in used:
                 failed.pop(n, None)
             failed.update(bad)
