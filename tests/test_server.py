@@ -95,6 +95,17 @@ class MCP(Base):
             r = await c.call_tool("web_read", {"url": "file:///etc/passwd"})
             self.assertTrue(r.is_error)
 
+    async def test_parameters_that_may_be_left_out(self):
+        await self.start(fine)
+        async with Client(f"{self.url}/mcp") as c:
+            for t in (await c.list_tools()).tools:
+                self.assertNotIn("null", str(t.input_schema))       # described in a few words...
+            r = await c.call_tool("web_search", {"query": "perceptron", "language": None, "time_range": None})
+            self.assertFalse(r.is_error)                            # ...but whoever sends a null is understood
+            self.assertFalse((await c.call_tool("web_read", {"url": "https://x.test/", "max_chars": None})).is_error)
+            self.assertTrue((await c.call_tool("web_read", {"url": "https://x.test/", "max_chars": 5})).is_error)
+            self.assertTrue((await c.call_tool("web_search", {"query": "x", "time_range": "decade"})).is_error)
+
     async def test_outage_reaches_the_agent_as_an_error(self):
         await self.start(blocked)
         async with Client(f"{self.url}/mcp") as c:
