@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 936" width="440" height="936" role="img"><title>The same work, with less: Memory while working (MB, at its highest): Miga 320, wigolo 0.4.0 1,624, TinySearch 0.7.6 1,365; Memory at rest (MB, five minutes later): Miga 201, wigolo 0.4.0 788, TinySearch 0.7.6 967; Processor to read 12 pages (seconds, all cores together): Miga 8, wigolo 0.4.0 341, TinySearch 0.7.6 65</title><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6a5848"/></marker></defs><rect x="1" y="1" width="438" height="934" rx="20" fill="#fbf4e8" stroke="#e3d4bd" stroke-width="1.25"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 936" width="440" height="936" role="img"><title>The same work, with less: Memory while working (MB, at its highest): Miga 270, wigolo 0.4.0 1,624, TinySearch 0.7.6 1,365; Memory at rest (MB, five minutes later): Miga 149, wigolo 0.4.0 788, TinySearch 0.7.6 967; Processor to read 12 pages (seconds, all cores together): Miga 6, wigolo 0.4.0 341, TinySearch 0.7.6 65</title><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6a5848"/></marker></defs><rect x="1" y="1" width="438" height="934" rx="20" fill="#fbf4e8" stroke="#e3d4bd" stroke-width="1.25"/>
 <path transform="translate(20.0 48) scale(0.031 -0.031)" d="M555 691Q573 691 589 688Q605 685 615 670Q625 656 625 620Q625 586 614 570Q604 555 588 552Q572 549 554 549H405V72Q405 52 401 33Q397 14 380 2Q363 -9 321 -9Q281 -9 264 3Q247 15 244 34Q240 53 240 73V549H89Q72 549 56 552Q40 556 30 571Q19 586 19 621Q19 656 30 670Q40 685 56 688Q73 691 90 691Z" fill="#2b1d12"/>
 <path transform="translate(40.0 48) scale(0.031 -0.031)" d="M115 -9Q74 -9 56 3Q39 15 36 34Q33 54 33 74V640Q33 662 36 680Q40 699 58 711Q75 723 116 723Q157 723 174 711Q191 699 194 680Q198 661 198 639V447Q215 463 242 478Q269 494 306 494Q369 494 419 462Q469 429 498 374Q528 318 528 246V73Q528 53 524 34Q521 15 504 3Q487 -9 445 -9Q405 -9 388 2Q370 14 366 34Q362 53 362 75V247Q362 273 353 291Q344 309 327 319Q310 329 285 329Q253 329 228 310Q203 290 198 263V73Q198 53 194 34Q191 14 174 2Q157 -9 115 -9Z" fill="#2b1d12"/>
 <path transform="translate(57.3 48) scale(0.031 -0.031)" d="M289 -19Q216 -19 165 4Q114 28 82 67Q50 106 34 152Q19 197 19 242Q19 319 54 378Q88 437 149 470Q210 504 289 504Q349 504 392 485Q435 466 463 436Q491 406 504 372Q517 337 517 306Q517 250 490 222Q463 193 420 193H194Q198 173 212 158Q227 143 249 135Q271 127 295 127Q318 127 336 130Q353 132 366 136Q379 140 390 144Q400 148 408 151Q417 154 425 155Q442 155 456 144Q470 134 481 112Q487 100 490 89Q493 78 493 69Q493 41 468 22Q444 2 398 -8Q353 -19 289 -19ZM194 282H330Q344 282 351 288Q358 293 358 307Q358 322 349 334Q340 345 324 351Q309 357 287 357Q260 357 239 346Q218 335 206 318Q195 301 194 282Z" fill="#2b1d12"/>
@@ -28,8 +28,8 @@
 <path d="M15 82.8C-14 66.2 -10 0 61.0 0H165.0C236 0 240 66.2 211 82.8V214a16 16 0 0 1 -16 16H31a16 16 0 0 1 -16 -16z" fill="#fff3dc" stroke="#b5621a" stroke-width="24" stroke-linejoin="round"/>
 </g>
 <text x="71" y="220" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#2b1d12" text-anchor="start">Miga</text>
-<path d="M44 230h51.2a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-51.2z" fill="#b5621a"/>
-<text x="108.17241379310344" y="246" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#2b1d12" text-anchor="start">320</text>
+<path d="M44 230h42.6a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-42.6z" fill="#b5621a"/>
+<text x="99.55172413793103" y="246" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#2b1d12" text-anchor="start">270</text>
 <text x="44" y="276" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#6a5848" text-anchor="start">wigolo 0.4.0</text>
 <path d="M44 286h276.0a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-276.0z" fill="#a08f7a"/>
 <text x="333.0" y="300" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#2b1d12" text-anchor="start">1,624</text>
@@ -43,8 +43,8 @@
 <path d="M15 82.8C-14 66.2 -10 0 61.0 0H165.0C236 0 240 66.2 211 82.8V214a16 16 0 0 1 -16 16H31a16 16 0 0 1 -16 -16z" fill="#fff3dc" stroke="#b5621a" stroke-width="24" stroke-linejoin="round"/>
 </g>
 <text x="71" y="490" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#2b1d12" text-anchor="start">Miga</text>
-<path d="M44 500h54.2a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-54.2z" fill="#b5621a"/>
-<text x="111.20062047569803" y="516" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#2b1d12" text-anchor="start">201</text>
+<path d="M44 500h39.1a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-39.1z" fill="#b5621a"/>
+<text x="96.14374353671147" y="516" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#2b1d12" text-anchor="start">149</text>
 <text x="44" y="546" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#6a5848" text-anchor="start">wigolo 0.4.0</text>
 <path d="M44 556h224.2a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-224.2z" fill="#a08f7a"/>
 <text x="281.1695966907963" y="570" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#2b1d12" text-anchor="start">788</text>
@@ -58,8 +58,8 @@
 <path d="M15 82.8C-14 66.2 -10 0 61.0 0H165.0C236 0 240 66.2 211 82.8V214a16 16 0 0 1 -16 16H31a16 16 0 0 1 -16 -16z" fill="#fff3dc" stroke="#b5621a" stroke-width="24" stroke-linejoin="round"/>
 </g>
 <text x="71" y="760" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#2b1d12" text-anchor="start">Miga</text>
-<path d="M44 770h2.6a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-2.6z" fill="#b5621a"/>
-<text x="59.56891495601173" y="786" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#2b1d12" text-anchor="start">8</text>
+<path d="M44 770h0.9a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-0.9z" fill="#b5621a"/>
+<text x="57.9266862170088" y="786" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#2b1d12" text-anchor="start">6</text>
 <text x="44" y="816" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#6a5848" text-anchor="start">wigolo 0.4.0</text>
 <path d="M44 826h276.0a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-276.0z" fill="#a08f7a"/>
 <text x="333.0" y="840" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#2b1d12" text-anchor="start">341</text>

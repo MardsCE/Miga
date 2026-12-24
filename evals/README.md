@@ -87,25 +87,28 @@ Every verdict is in [real_pages.json](real_pages.json). What to know before quot
 - It is about reading, not about searching or about better answers. That has not been measured with this version yet.
 
 ### Memory and processor
-23 December 2026, on a desktop with Linux and 56 threads. Every tool got the same 12 pages and 4 searches with the text of the pages, over MCP, three times, each
-time in new containers. Miga's figures include its SearXNG. Medians, with the lowest and highest of the three rounds:
+23 and 24 December 2026, on a desktop with Linux and 56 threads. Every tool got the same 12 pages and 4 searches with the text of the pages, over MCP, three times, each
+time started anew. Miga's figures include its SearXNG. Medians, with the lowest and highest of the three rounds:
 
-| | Miga | wigolo 0.4.0 | TinySearch 0.7.6 |
-|---|---|---|---|
-| Download | 176 MB | 746 MB (461 without the browser) | 417 MB |
-| Memory just started | 167 MB (164–169) | 173 MB (170–189) | 89 MB (69–173) |
-| Highest | 320 MB (320–329) | 1,624 MB (1,441–1,977) | 1,365 MB (650–1,517) |
-| 1 minute after working | 201 MB (195–203) | 932 MB (894–1,102) | 1,235 MB (475–1,454) |
-| 5 minutes after | 201 MB (194–204) | 788 MB (719–952) | 967 MB (230–1,080) |
-| Processor time, 12 pages | 8 s (8–9) | 341 s (298–352) | 65 s (58–67) |
-| Processor time, 4 searches | 5 s | 67 s (60–86) | 146 s (10–180) |
-| Processor at rest, of one core | 0.16% (0.16–0.18) | 0.1% | 24% |
+| | Miga 0.3.0 | Miga 0.2.0, in Docker | wigolo 0.4.0 | TinySearch 0.7.6 |
+|---|---|---|---|---|
+| Download | 123 MB | 176 MB | 746 MB (461 without the browser) | 417 MB |
+| Memory just started | 128 MB (128–187) | 167 MB (164–169) | 173 MB (170–189) | 89 MB (69–173) |
+| Highest | 270 MB (256–273) | 320 MB (320–329) | 1,624 MB (1,441–1,977) | 1,365 MB (650–1,517) |
+| 1 minute after working | 149 MB (147–150) | 201 MB (195–203) | 932 MB (894–1,102) | 1,235 MB (475–1,454) |
+| 5 minutes after | 149 MB (147–150) | 201 MB (194–204) | 788 MB (719–952) | 967 MB (230–1,080) |
+| 17 minutes after | 87 MB (86–87) | not measured | not measured | not measured |
+| Processor time, 12 pages | 6 s (6–7) | 8 s (8–9) | 341 s (298–352) | 65 s (58–67) |
+| Processor time, 4 searches | 3.5 s (2.5–3.7) | 5 s | 67 s (60–86) | 146 s (10–180) |
+| Processor at rest, of one core | 0.08% (0.06–0.08) | 1.2% (0.9–1.4) | 0.1% | 24% |
 
 `evals/cost.py weight` repeats it. What to know before quoting this:
-- It is the second time, after making searches faster. The first, in the morning, gave nearly the same for Miga: 318 MB at its highest, 196 at rest, 8 s and 5 s.
-- **Miga's processor at rest is from the day after,** 24 December, when [what woke it up](../docs/how-it-works.md#at-rest) was corrected; it was 1%. That time the version
+- **The first column is from the day after the others,** 24 December, and without Docker, which is how Miga is installed now. The other two tools ran in containers, and were
+  not measured again. How much of their memory is due to the container was not measured either.
+- After 15 minutes without searches Miga closes its SearXNG, and the next search starts it again. That is why it goes down to 87 MB.
+- **In Docker, Miga 0.3.0 at rest uses 0.16% of one core (0.16–0.18),** after correcting [what woke it up](../docs/how-it-works.md#at-rest). That was measured apart: the version
   before and the one after ran side by side, two copies of each, with 12 local pages and 4 searches against fake engines, and then three windows of 10 minutes in
-  which nobody asked for anything. Before, 0.95 to 1.05%. The other two tools were not measured again.
+  which nobody asked for anything. Before, 0.95 to 1.05%.
 - In one of the rounds only 1 of TinySearch's 4 searches brought any text, and that is where its lowest figures come from.
 - **The others do more with it.** wigolo and TinySearch run an embedding model on what they read, and a browser for the pages that need one. Miga counts
   words and opens no browser, so there are pages that it cannot read and they can.

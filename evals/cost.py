@@ -236,7 +236,7 @@ def score():
         for key, label in {"started": "Memory just started", "pages_top": "Highest, reading", "searches_top": "Highest, searching", "after_1m": "1 minute after", "after_5m": "5 minutes after", "after_17m": "17 minutes after",
                            "pages_cpu": "Processor, 12 pages", "searches_cpu": "Processor, 4 searches", "idle_cpu_percent": "Processor at rest, % of a core", "pages": "Pages read, of 12",
                            "searches": "Searches with text, of 4"}.items():
-            print(f"| {label} |", " | ".join(spread([r[key] for r in rows if r["tool"] == t], 2 if key == "idle_cpu_percent" else 0) for t in TOOLS), "|")
+            print(f"| {label} |", " | ".join(spread(got, 2 if key == "idle_cpu_percent" else 0) if (got := [r[key] for r in rows if r["tool"] == t and key in r]) else "not measured" for t in TOOLS), "|")
     if not (f := OUT / "search.json").exists():
         return
     count, by = tiktoken.get_encoding("o200k_base"), {}

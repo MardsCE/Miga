@@ -27,8 +27,8 @@ bread at the end, it says so.
 </picture>
 
 ## Install
-Nothing is needed first: no Docker, no Python, no administrator. It downloads about 120 MB, takes 230 MB of disk, all in one folder (`~/.miga`), and less than 200 MB of
-memory at rest ([how that compares](evals/README.md#memory-and-processor)).
+Nothing is needed first: no Docker, no Python, no administrator. It downloads about 120 MB, takes 230 MB of disk, all in one folder (`~/.miga`), and about 150 MB of
+memory at rest, or 90 after a quarter of an hour without searches ([how that compares](evals/README.md#memory-and-processor)).
 
 ### Let your agent do it
 Paste this into Hermes, OpenClaw, Claude Code, Codex, or any other agent that can run commands:
@@ -90,10 +90,11 @@ What was tested and how, agents in containers or on other machines, and what con
   <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/weight-dark.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-narrow-dark.svg">
   <source media="(max-width: 640px)" srcset="docs/img/weight-narrow-light.svg">
-  <img alt="The same 12 pages and 4 searches. Memory while working, in MB: Miga 320, wigolo 1,624, TinySearch 1,365. Memory at rest five minutes later: 201, 788, 967. Processor seconds to read the 12 pages: 8, 341, 65." src="docs/img/weight-light.svg">
+  <img alt="The same 12 pages and 4 searches. Memory while working, in MB: Miga 270, wigolo 1,624, TinySearch 1,365. Memory at rest five minutes later: 149, 788, 967. Processor seconds to read the 12 pages: 6, 341, 65." src="docs/img/weight-light.svg">
 </picture>
 
-Miga's figures include its SearXNG. The others do more with theirs: an embedding model of their own, and a browser for the pages that need one.
+Miga's figures include its SearXNG. The others do more with theirs: an embedding model of their own, and a browser for the pages that need one. They ran in containers, and Miga
+as it is installed now, without one ([every figure](evals/README.md#memory-and-processor)).
 
 ### Finding the answer
 The same 30 factual questions to Miga and to [wigolo](https://github.com/KnockOutEZ/wigolo), over MCP, on 23 December 2026. A full crumb is a question whose answer was in the

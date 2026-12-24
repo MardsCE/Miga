@@ -42,7 +42,7 @@ In Hermes that "success" also keeps its own fallback from starting. It is the pr
 - It checks that what arrived is the page that was asked for, and there is a test of how often each tool gets that wrong:
   [evals/README.md](../evals/README.md). It also says when only the abstract of a paper arrived.
 - It speaks MCP, SearXNG and Firecrawl on one address, so most agents need no plugin: [connect.md](connect.md).
-- It is small: about 2,100 lines of Python, readable in an afternoon.
+- It is small: about 4,300 lines of Python, and a fourth of them only install it, keep it running and connect the agents.
 
 Clear errors, protection against internal addresses, PDF reading and passage selection are common by now; they are not
 what sets it apart.
@@ -55,5 +55,5 @@ what sets it apart.
   ([blink-multilingual-64M-int8](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/6221f95907a4522e78e9e7663ec65bf86edcffa7)); the neural
   models that were tried took much longer and brought no more. On top of the fragments of words, it brings 693 answers instead of 632 of 804 in the
   same language, and 294 instead of 238 of 381 between English and Spanish, but none in the searches that agents had made (42 instead of 43 of 56).
-  It costs 76 MB of disk, some 135 MB of memory and 60 ms per search: two thirds more memory at rest, for a service whose point is to weigh little.
+  It costs 76 MB of disk, some 135 MB of memory and 60 ms per search: nearly twice the memory at rest, for a service whose point is to weigh little.
 - **Wikipedia's own API** as a second source: it turned down about 85% of anonymous queries with a rate limit.

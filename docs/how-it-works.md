@@ -319,8 +319,9 @@ Everything is in `~/.miga`, or in the folder that `MIGA_HOME` says, and only its
   does not work, uninstalls it, and looks at what is left ([installed.py](../tests/installed.py)).
 
 ## At rest
-An agent searches now and then, so the service spends nearly all its time waiting. With nobody asking, both containers together use 0.16% of one processor core, and
-before this was looked into, 1%. Percentages of one core, medians of windows of 10 minutes:
+An agent searches now and then, so the service spends nearly all its time waiting. With nobody asking, it uses 0.08% of one processor core and 149 MB of memory, or 87 MB
+once it has closed SearXNG ([measured on Linux](../evals/README.md#memory-and-processor)). In Docker, both containers together use 0.16%, and before this was looked into, 1%.
+Percentages of one core in Docker, medians of windows of 10 minutes:
 
 | | just started: before → now | after 12 pages and 4 searches |
 |---|---|---|
