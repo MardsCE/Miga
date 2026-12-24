@@ -157,7 +157,9 @@ def main():
         check("it answers", answers())
         page = get("/read?url=https://example.com")
         check("it reads a page", "Example Domain" in page, page)
-        say(f"a search brings {len(json.loads(get('/search?q=python&limit=5'))['results'])} results; the engines may refuse this network")
+        found = json.loads(get("/search?q=python&limit=5"))
+        # The engines may refuse this network, but SearXNG has to be there to say so.
+        check(f"it searches: {len(found.get('results', ()))} results", found.get("results") or "searxng:" not in str(found), found)
 
         first = listener()
         os.kill(first, signal.SIGTERM if WINDOWS else signal.SIGKILL)      # on Windows both are the same: it ends there and then

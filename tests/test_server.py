@@ -2,6 +2,7 @@ import asyncio
 import re
 import socket
 import unittest
+from unittest import mock
 
 import httpx
 import uvicorn
@@ -23,9 +24,9 @@ def blocked(q, engines, extra):
 
 
 class Base(unittest.IsolatedAsyncioTestCase):
-    async def start(self, query, page=PAGE):
+    async def start(self, query, page=PAGE, searxng=None):
         http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: reply(page)))
-        service = Service(Search(Scheduler({"a": 0}), Cache(":memory:", "searches", 3600), query), Reader(Cache(":memory:", "pages", 3600), http))
+        service = Service(Search(Scheduler({"a": 0}), Cache(":memory:", "searches", 3600), query), Reader(Cache(":memory:", "pages", 3600), http), searxng)
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config(service.app(), log_level="error"))
@@ -94,6 +95,20 @@ class MCP(Base):
             self.assertIn("Rosenblatt", r.content[0].text)
             r = await c.call_tool("web_read", {"url": "file:///etc/passwd"})
             self.assertTrue(r.is_error)
+
+    async def test_searxng_opens_when_an_agent_connects(self):
+        searxng = mock.Mock()
+        await self.start(fine, searxng=searxng)
+        await self.http.get("/health")
+        searxng.wake.assert_not_called()
+        for mode in ("legacy", "auto"):         # the two ways there are of saying hello
+            async with Client(f"{self.url}/mcp", mode=mode) as c:
+                await c.list_tools()
+                hellos = searxng.wake.call_count
+                self.assertGreater(hellos, 0)
+                await c.call_tool("web_read", {"url": "https://x.test/"})
+                self.assertEqual(searxng.wake.call_count, hellos)       # to read pages it is not needed
+            searxng.wake.reset_mock()
 
     async def test_parameters_that_may_be_left_out(self):
         await self.start(fine)

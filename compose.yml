@@ -7,6 +7,8 @@ services:
     # 2026.12.22-3d7dbb6a3. Pinned: scrapers change often. After updating it, run evals/probe.py again.
     image: searxng/searxng@sha256:56b2e6d3c3d1ba7dc91d85404a84fadf9138e7ccb88bdd55571f2840390354e6
     restart: unless-stopped
+    # Its notes, in memory. It waits for the disk at every one, and with a busy disk the engines ran out of time.
+    tmpfs: [/tmp]
     # Its settings travel in a variable: this way no other file is needed, and compose notices when they change.
     # It also wants a secret. Only our server can reach it, so a new one at every start will do.
     entrypoint:
@@ -19,7 +21,7 @@ services:
     environment:
       # Every engine is asked with a request of its own, and one that hangs keeps its thread busy: with the usual 4, two searches could fill them.
       GRANIAN_BLOCKING_THREADS: 16
-      # These engines passed the probe in docs/how-it-works.md. Pacing, cooldowns and the cache live in miga/search.py.
+      # These engines passed the probe in docs/how-it-works.md. Pacing, cooldowns and the cache live in miga/search.py. The same as miga/searxng.yml.
       SETTINGS: |
         use_default_settings:
           engines:
@@ -52,6 +54,13 @@ services:
         outgoing:
           request_timeout: 4.0
           max_request_timeout: 10.0
+
+        # Only the ones that answer something. The one that cleans addresses is left out: it downloads its rules from a third party at every start,
+        # and going through them for each result took two thirds of the processor of a search.
+        plugins:
+          searx.plugins.hash_plugin.SXNGPlugin: {active: true}
+          searx.plugins.time_zone.SXNGPlugin: {active: true}
+          searx.plugins.unit_converter.SXNGPlugin: {active: true}
 
         engines:
           - name: yahoo

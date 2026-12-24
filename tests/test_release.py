@@ -1,6 +1,7 @@
 """What people download has to agree with itself: one version everywhere, and a compose.yml that survives a Windows pipe."""
 import json
 import re
+import textwrap
 import tomllib
 import unittest
 from pathlib import Path
@@ -25,3 +26,13 @@ class Release(unittest.TestCase):
 
     def test_compose_needs_no_other_file(self):
         self.assertNotRegex(read("compose.yml"), r"(?m)^\s*(build|env_file|file):|- \./")
+
+    def test_searxng_keeps_its_notes_in_memory(self):
+        """On a busy disk every one of them took so long that the engines ran out of time."""
+        self.assertIn("    tmpfs: [/tmp]\n", read("compose.yml").partition("  searxng:\n")[2])
+
+    def test_searxng_has_the_same_settings_and_version_with_and_without_docker(self):
+        compose = read("compose.yml")
+        inside = compose[compose.index("SETTINGS: |\n") + len("SETTINGS: |\n"):compose.index("    healthcheck:")]
+        self.assertEqual(textwrap.dedent(inside), read("miga/searxng.yml"))
+        self.assertIn(re.search(r"# [\d.]+-(\w+)\. Pinned", compose)[1], re.search(r'COMMIT = "(\w+)"', read("miga/searxng.py"))[1])

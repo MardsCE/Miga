@@ -13,7 +13,7 @@ RUN useradd -r -u 10001 app && mkdir /data && chown app /data
 # The base image comes without the compiled form of Python's own modules, and the container cannot write it: every process compiled them again.
 RUN .venv/bin/python -c "import miga.server, miga.stdio, miga.extract, multiprocessing.popen_forkserver, multiprocessing.resource_tracker"
 USER app
-ENV LISTEN=0.0.0.0 DATA_DIR=/data
+ENV LISTEN=0.0.0.0 DATA_DIR=/data SEARXNG_URL=http://searxng:8080
 VOLUME /data
 EXPOSE 8890
 CMD [".venv/bin/python", "-m", "miga", "serve"]

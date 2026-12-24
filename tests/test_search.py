@@ -1,5 +1,7 @@
 """python -m unittest discover -t . tests   (no network)"""
 import http.client
+import os
+import tempfile
 import threading
 import time
 import unittest
@@ -88,6 +90,12 @@ class SearchTest(unittest.TestCase):
             c.purge_at = 0
             c.put(str(i), i, ttl=100 + i)
         self.assertEqual([c.get(str(i)) for i in range(6)], [None, None, None, 3, 4, 5])
+
+    def test_a_busy_disk_does_not_hold_up_a_search(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c = s.Cache(os.path.join(folder, "cache.db"), "t", 60)
+            self.assertEqual([c.db.execute(f"PRAGMA {p}").fetchone()[0] for p in ("journal_mode", "synchronous")], ["wal", 1])       # 1: only waits now and then
+            c.close()
 
     def test_cooldown_depends_on_the_failure_and_grows(self):
         for reason, first, second, longest in (("CAPTCHA", 180, 360, 3600), ("HTTP error", 60, 120, 3600), ("timeout", 3, 6, 3600)):

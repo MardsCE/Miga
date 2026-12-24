@@ -10,6 +10,7 @@ GET  /         the same for people: whether it works, and the addresses to give 
 """
 import asyncio
 import contextlib
+import functools
 import os
 import secrets
 import time
@@ -28,7 +29,8 @@ from starlette.routing import Mount, Route
 
 from . import firecrawl
 from .reader import Failure, NotAllowed, Reader, caveats, in_content
-from .search import CACHE_HOURS, BadRequest, Cache, Scheduler, Search, loaded_engines, outage, selected_engines, warnings
+from .search import CACHE_HOURS, BadRequest, Cache, Scheduler, Search, loaded_engines, outage, query_searxng, selected_engines, warnings
+from .searxng import SearXNG, Unavailable
 
 HOST = os.environ.get("LISTEN", "127.0.0.1")       # the container sets 0.0.0.0; compose decides what is published
 PORT = int(os.environ.get("PORT") or 8890)
@@ -75,8 +77,8 @@ def integer(params, name, default, low, high):
 
 
 class Service:
-    def __init__(self, search, reader):
-        self.engine, self.reader = search, reader
+    def __init__(self, search, reader, searxng=None):
+        self.engine, self.reader, self.searxng = search, reader, searxng
         # Searches sleep while they wait for their turn: with a pool of their own they cannot starve page reads.
         self.pool = ThreadPoolExecutor(32, "search")
 
@@ -187,6 +189,15 @@ class Service:
                 raise ToolError(f"Could not read the page: {e}") from None
         return m
 
+    def welcome(self, mcp):
+        """An agent that connects may search soon: SearXNG opens meanwhile. Only its first message does not name the version that was agreed."""
+        async def app(scope, receive, send):
+            h = dict(scope["headers"])
+            if scope["method"] == "POST" and (b"mcp-protocol-version" not in h or h.get(b"mcp-method") == b"server/discover"):
+                self.searxng.wake()
+            await mcp(scope, receive, send)
+        return app
+
     def app(self):
         m = self.mcp()
         # KnownCallersOnly already checks Host and Origin, for every route.
@@ -202,10 +213,12 @@ class Service:
             await self.reader.close()
             self.engine.close()
             self.pool.shutdown(wait=False, cancel_futures=True)
+            if self.searxng:
+                await asyncio.to_thread(self.searxng.close)
         return KnownCallersOnly(Starlette(lifespan=lifespan, routes=[
             Route("/search", self.http_search), *(Route(p, self.http_passages) for p in ("/passages", "/passages/", "/passages/search")),
             Route("/read", self.http_read, methods=["GET", "POST"]),
-            Route("/health", self.http_health), Route("/", self.http_home), *firecrawl.routes(self, PAGES), Mount("/", mcp)]))
+            Route("/health", self.http_health), Route("/", self.http_home), *firecrawl.routes(self, PAGES), Mount("/", self.welcome(mcp) if self.searxng else mcp)]))
 
 
 def untrusted(text):
@@ -244,12 +257,16 @@ def show_page(d):
 
 
 def main():
-    pace = selected_engines()
-    if missing := set(pace) - loaded_engines():
+    pace, searxng = selected_engines(), SearXNG()
+    try:
+        missing = set(pace) - loaded_engines(searxng)
+    except Unavailable as e:
+        raise SystemExit(f"SearXNG: {e}") from None
+    if missing:
         raise SystemExit(f"SearXNG did not load: {', '.join(sorted(missing))}")
     path = os.path.join(DATA_DIR, "cache.db")
     ttl = CACHE_HOURS * 3600
-    service = Service(Search(Scheduler(pace, store=Cache(path, "cooldowns", 2 * 3600)), Cache(path, "searches", ttl)),
-                      Reader(Cache(path, "pages", min(ttl, 6 * 3600), max_rows=5000)))
+    service = Service(Search(Scheduler(pace, store=Cache(path, "cooldowns", 2 * 3600)), Cache(path, "searches", ttl), functools.partial(query_searxng, searxng)),
+                      Reader(Cache(path, "pages", min(ttl, 6 * 3600), max_rows=5000)), searxng)
     print(f"Miga on {HOST}:{PORT} with {', '.join(pace)}", flush=True)
     uvicorn.run(service.app(), host=HOST, port=PORT, log_level="warning", access_log=False)

@@ -11,7 +11,7 @@ import sysconfig
 import urllib.request
 from pathlib import Path
 
-from . import agents, background, home
+from . import agents, background, home, searxng
 
 
 def free_port():
@@ -115,7 +115,13 @@ def before():
 
 
 def setup():
+    # What may fail goes first, while the version before it is still at work.
     compiled()
+    if not {**home.written(), **os.environ}.get("MIGA_SEARXNG_URL"):
+        try:
+            searxng.install()
+        except searxng.Unavailable as e:
+            raise background.Problem(f"SearXNG: {e}") from None
     old = before()
     if background.pid() is not None:
         background.stop()

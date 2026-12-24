@@ -56,6 +56,36 @@ for an API key. Wikipedia and Wikidata require a public contact address that Wik
 Your network may differ: `evals/probe.py` repeats this test, and `MIGA_ENGINES` in `.env` picks the engines. The SearXNG image is
 pinned by digest; after updating it, run the probe again.
 
+### SearXNG (`miga/searxng.py`)
+With Docker it runs in a container of its own. Without Docker, Miga runs it. Either way it is unmodified, in a separate process that only speaks HTTP with
+Miga, and with the same settings: `compose.yml` carries a copy of `miga/searxng.yml`, and a test compares them. With `SEARXNG_URL` somebody else runs it.
+
+- **It comes from its authors**, as the source of one fixed commit, once. Only a sixth of it is kept, what our four engines need: 5 MB instead of 25. The
+  names and contents of those files must give the digest written in the code, and the folder appears whole or not at all.
+- **It opens when somebody may search**: at the first search, or when an agent connects. After 15 minutes without a search it closes. That saves
+  60 MB, and up to 1% of a processor core that it spends doing nothing. Opening again takes about a second, and it keeps the cookies of the engines.
+- **There is one at most.** If it dies or stops answering, the same search opens another one. If that happens again, the waits grow: 4 s, 8 s... up to a minute.
+- **It never outlives Miga.** It holds one end of a pipe, and Miga the other. The system closes Miga's end however Miga ends, even if it is killed, and
+  then SearXNG ends too. It is the same on Windows, macOS and Linux.
+- **Nobody else uses it by accident.** It listens on 127.0.0.1 only, on a free port, and answers only to addresses that begin with a key that is new each time.
+- **It contacts nobody but the engines.** Of its plugins, only those that answer something are loaded (units, time zones, hashes). The one that removes
+  tracking from addresses downloads its rules from a third party at every start, and took two thirds of the processor of a search.
+
+**The first searches after a start were slow, and it was the disk.** An engine has 4 s to answer, and SearXNG used to spend them on two things that wait for it.
+It writes down the cookies of each engine while that engine answers, and waits until the disk confirms: up to six times the first time. And without Docker
+it read 3 MB of the library that makes its connections in small pieces, also the first time. When other programs keep the disk busy, each of those waits can take
+a tenth of a second or much more, so healthy engines ran out of time and a second round was needed. Now the notes do not wait for the disk (nothing is lost: they
+are thrown away at every start), and the library is read before the first search:
+
+| first search after a start, seconds each engine took | before | now |
+|---|---|---|
+| each confirmation takes 0.4 s: Yahoo, DuckDuckGo | 4.0 (out of time), 3.1 | 1.5, 0.7 |
+| the disk serves 20 reads per second: Yahoo, DuckDuckGo, Yandex, Brave | 4.1, 3.3, 3.0, 3.2 | 1.9, 1.1, 0.9, 0.9 |
+| a disk with nothing else to do: Yahoo, DuckDuckGo | 1.4, 0.5 | 1.4, 0.5 |
+
+Each row is one of the two things alone, with imitated engines that always take 0.45 s: the rest is what SearXNG adds. What Yahoo has left is its own: the first
+time, it wants two more requests to hand out its cookie.
+
 ## Reading (`miga/reader.py`, `workers.py`, `extract.py`, `papers.py`, `passages.py`)
 1. **Download** over HTTP/2 with an honest User-Agent. Of 352 pages from real searches, 127 answered 403 over HTTP/1.1 and
    61 of those opened with HTTP/2. Most of the rest are Cloudflare challenges, which it does not try to get around.

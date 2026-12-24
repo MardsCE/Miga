@@ -56,4 +56,4 @@ jobs:
         shell: bash
       - name: Install, use, update and uninstall it, as a person would
         shell: bash
-        run: uv run --no-sync python -X utf8 tests/installed.py --fake-engines
+        run: uv run --no-sync python -X utf8 tests/installed.py
