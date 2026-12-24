@@ -137,6 +137,8 @@ Do agents answer better with it? Not measured yet. How the test was done, its li
 ## What to expect
 - **Private, not anonymous.** What leaves your machine is the query to public search engines and the download of the pages it reads. Nothing
   else is contacted. Those sites see your IP address, like with a browser.
+- **It runs as you, not in a container,** but what parses the pages gives up its permissions first. On Windows a part of them stays: [what each system
+  stops](docs/how-it-works.md#if-a-page-takes-over-what-reads-it).
 - **Search engines can block you.** It scrapes them, with care, but they can change or refuse, and it may go against their terms of use:
   check them before using it in a product. When they fail, the agent is told so, not "0 results".
 - **It does not open** pages that need JavaScript or are protected by Cloudflare, and says so.

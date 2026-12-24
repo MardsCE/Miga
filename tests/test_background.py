@@ -50,7 +50,7 @@ class Settings(Folder):
 
 class Typed(unittest.TestCase):
     def test_what_people_are_told_to_type_works_in_their_terminal(self):
-        for where in ({"dir": Path.home(), "prefix": "miga-test-"}, {"prefix": "it's Peña García "}):
+        for where in (*[{"dir": Path.home(), "prefix": "miga-test-"}] * Path.home().is_dir(), {"prefix": "it's Peña García "}):      # in the image there is no home
             with tempfile.TemporaryDirectory(**where) as d, mock.patch.object(home, "BIN", Path(d)):
                 program = Path(d) / ("miga.cmd" if background.WINDOWS else "miga")
                 program.write_text("@echo it is %1" if background.WINDOWS else '#!/bin/sh\necho "it is $1"')

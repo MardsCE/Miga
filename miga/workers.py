@@ -9,6 +9,7 @@ import contextlib
 import json
 import multiprocessing
 import os
+import signal
 import sys
 import threading
 from multiprocessing import util
@@ -27,6 +28,19 @@ COPIED = "forkserver" in multiprocessing.get_all_start_methods()
 MOST = 4 if COPIED else 3       # where each one weighs 28 MB, the fourth is not worth it: with three searches at once, 4.3 pages of each arrived instead of 4.1
 
 
+def _find_again():
+    """The process that the others are copied from listens in a folder that the system may delete, after a few days without use. Python does not look, and
+    then no other could be opened. So that one is closed, and the next copy opens another. The copies that are reading can finish."""
+    from multiprocessing import forkserver
+    os.makedirs(util.get_temp_dir(), 0o700, exist_ok=True)
+    helper = forkserver._forkserver
+    address, pid = getattr(helper, "_forkserver_address", None), getattr(helper, "_forkserver_pid", None)
+    if pid and address and not util.is_abstract_socket_namespace(address) and not os.path.exists(address):
+        with contextlib.suppress(OSError):      # it may have ended, and what `_stop` deletes at the end is not there
+            os.kill(pid, signal.SIGKILL)        # otherwise `_stop` could wait for every copy
+            helper._stop()
+
+
 class Process:
     """One of them. Its methods block, except `kill`. Nothing it sends is trusted: a page could have taken it over."""
 
@@ -34,7 +48,7 @@ class Process:
         context = multiprocessing.get_context("forkserver" if COPIED else "spawn")
         if COPIED:
             context.set_forkserver_preload(["miga.extract", "miga.jail", "pypdf", "pypdf.filters"])
-            os.makedirs(util.get_temp_dir(), 0o700, exist_ok=True)      # after a few days at rest the system may have deleted it, and Python does not look
+            _find_again()
         self.pipe, theirs = context.Pipe()
         self.process = context.Process(target=serve, args=(theirs, jailed), daemon=True)
         self.process.start()

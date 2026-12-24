@@ -136,6 +136,8 @@ y por eso perdió menos páginas buenas. Y 7 contra 11 es una diferencia pequeñ
 ## Qué esperar
 - **Privado, no anónimo.** De tu máquina salen la consulta a buscadores públicos y la descarga de las páginas que lee. No se contacta con nadie
   más. Esos sitios ven tu dirección IP, como con un navegador.
+- **Corre con tu usuario, no en un contenedor,** pero lo que analiza las páginas renuncia antes a sus permisos. En Windows conserva una parte: [qué
+  impide cada sistema](docs/how-it-works.md#if-a-page-takes-over-what-reads-it).
 - **Los buscadores pueden bloquearte.** Los consulta sin API, con cuidado, pero pueden cambiar o negarse, y puede ir contra sus condiciones de
   uso: revísalas antes de usarlo en un producto. Si fallan, el agente se entera; no recibe «0 resultados».
 - **No abre** páginas que necesitan JavaScript o protegidas por Cloudflare, y lo dice.

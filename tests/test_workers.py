@@ -92,6 +92,15 @@ class Rest(unittest.IsolatedAsyncioTestCase):
         x._close([])
         self.assertEqual(await x.run(abs, -3, timeout=10), 3)
 
+    async def test_the_system_empties_it_while_somebody_else_reads(self):
+        if not w.COPIED:
+            self.skipTest("only the process that the others are copied from uses that folder")
+        busy, x = self.make(1, rest=60), self.make(1, rest=60)
+        await busy.run(abs, 0, timeout=10)
+        self.empty_the_folder()
+        self.assertEqual(await x.run(abs, -3, timeout=10), 3)
+        self.assertEqual(await busy.run(abs, -4, timeout=10), 4)
+
     async def test_only_as_many_as_needed_are_opened(self):
         x = self.make(4, rest=60)
         opened = lambda: sum(p is not None for p in x.slots)    # noqa: E731

@@ -15,7 +15,12 @@ stops the version that ran in Docker, keeps your settings, and deletes that vers
   a known answer, the text it sends had it in 870 instead of 743, with the same tokens. In 56 searches that agents had really made nothing changed. [How it was measured](https://github.com/MardsCE/Miga/blob/v0.3.0/docs/how-it-works.md#when-the-page-says-it-in-other-words).
 - The first searches after a start no longer lose engines while the disk is busy.
 
+**Safer**
+- What parses the pages gives up its permissions before it receives one, also in Docker. If a page took it over, it could not write files or start programs on any system, nor read your
+  files or use the network on Linux and macOS. [What each system stops](https://github.com/MardsCE/Miga/blob/v0.3.0/docs/how-it-works.md#if-a-page-takes-over-what-reads-it), and what Windows does not.
+
 **Corrected**
+- If the system cleaned its temporary folder while Miga was open, it could stop reading pages until it was started again.
 - The README said that nobody else is contacted, and in 0.2.0 and 0.1.0 it was not true: a plugin that SearXNG brings downloaded a list of rules, for cleaning addresses, from
   cdn.jsdelivr.net when it started, or from clearurls.xyz if the first one failed. Your searches were not in that request. That plugin is off now.
 

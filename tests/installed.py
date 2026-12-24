@@ -164,6 +164,7 @@ def main():
         print(f"::notice title={sys.platform}::{size} MB on disk", flush=True)
         page = get("/read?url=https://example.com")
         check("it reads a page", "Example Domain" in page, page)
+        print(f"::notice title={sys.platform}::what parses pages: {json.loads(get('/health')).get('parsers')}", flush=True)
         found = json.loads(get("/search?q=python&limit=5"))
         # The engines may refuse this network, but SearXNG has to be there to say so.
         check(f"it searches: {len(found.get('results', ()))} results", found.get("results") or "searxng:" not in str(found), found)
