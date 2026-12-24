@@ -30,7 +30,6 @@ Documentation=https://github.com/MardsCE/miga
 
 [Service]
 ExecStart={command}
-Environment={environment}
 Restart=on-failure
 RestartSec=2
 MemoryMax=3G
@@ -152,7 +151,7 @@ def _registered():
         file = _agent() if MAC else _unit()
         with contextlib.suppress(OSError):
             text = file.read_text(encoding="utf-8")
-            if (escape(str(home.HOME)) if MAC else _quoted(f"MIGA_HOME={home.HOME}")) in text:
+            if (escape(str(home.HOME)) if MAC else _quoted(str(home.HOME))[:-1]) in text:
                 return file
 
 
@@ -169,18 +168,17 @@ def register():
     if WINDOWS:
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, subprocess.list2cmdline([python(window=False), "-m", "miga", "watch", "--home", str(home.HOME)]))
+            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, subprocess.list2cmdline([python(window=False), "-m", "miga", "watch"]))
     elif MAC:
         _agent().parent.mkdir(parents=True, exist_ok=True)
         log = str(home.LOG / "miga.log")
         _agent().write_bytes(plistlib.dumps({
-            "Label": LABEL, "ProgramArguments": [python(), "-m", "miga", "serve"], "EnvironmentVariables": {"MIGA_HOME": str(home.HOME)},
-            "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 5, "Umask": 0o077,
-            "StandardOutPath": log, "StandardErrorPath": log,
+            "Label": LABEL, "ProgramArguments": [python(), "-m", "miga", "serve"], "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 5,
+            "Umask": 0o077, "StandardOutPath": log, "StandardErrorPath": log,
             "SoftResourceLimits": {"NumberOfFiles": 4096}}))        # it is 256 otherwise
     elif _systemd():
         _unit().parent.mkdir(parents=True, exist_ok=True)
-        _unit().write_text(UNIT.format(command=" ".join(map(_quoted, (python(), "-m", "miga", "serve"))), environment=_quoted(f"MIGA_HOME={home.HOME}")), encoding="utf-8")
+        _unit().write_text(UNIT.format(command=" ".join(map(_quoted, (python(), "-m", "miga", "serve")))), encoding="utf-8")
         _run("systemctl", "--user", "daemon-reload")
         _run("systemctl", "--user", "enable", NAME)
         # Without this it would wait for somebody to log in, and stop when they leave.
@@ -226,7 +224,7 @@ def start():
 def alone():
     """Opens the watcher as a process that outlives this one, its terminal and the agent that called it."""
     how = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
-    subprocess.Popen([python(window=False), "-m", "miga", "watch", "--home", str(home.HOME)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    subprocess.Popen([python(window=False), "-m", "miga", "watch"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, close_fds=True, cwd=home.HOME, **how)
 
 

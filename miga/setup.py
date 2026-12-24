@@ -11,7 +11,7 @@ import sysconfig
 import urllib.request
 from pathlib import Path
 
-from . import background, home
+from . import agents, background, home
 
 
 def free_port():
@@ -114,11 +114,13 @@ def before():
         return python if python.exists() and there != Path(sys.prefix) else None
 
 
-def setup(agents):
+def setup():
     compiled()
     old = before()
     if background.pid() is not None:
         background.stop()
+    home.private(home.APP)
+    (home.APP / "current").write_text(sys.prefix, encoding="utf-8")
     forget, bring_back = from_docker()
     try:
         if background.answers():
@@ -131,23 +133,26 @@ def setup(agents):
             background.stop()
         background.unregister()
         if old:
-            subprocess.run([old, "-m", "miga", "start"], env={**os.environ, "MIGA_HOME": str(home.HOME)}, stdout=subprocess.DEVNULL)
+            (home.APP / "current").write_text(str(old.parent.parent), encoding="utf-8")
+            background._run(str(old), "-m", "miga", "start", check=False, wait=90)
         bring_back()
         raise
     command()
-    home.private(home.APP)
-    (home.APP / "current").write_text(sys.prefix, encoding="utf-8")
     forget()
     works()
     if note:
         print(f"! {note}")
     older()
+    agents.renew(home.address())
 
 
-OURS = ("app", "bin", "data", "log", "python", "searxng", "lock", "pid", ".env")
+OURS = ("app", "bin", "data", "log", "python", "searxng", "lock", "pid", ".env", ".previous", ".plugins")
 
 
-def uninstall():
+def uninstall(force=False):
+    # First, because what they had before is written here.
+    if agents.touched() and not agents.disconnect(["all"]) and not force:
+        raise background.Problem("Miga is still here, because it holds what that agent had before. To delete it all the same: miga uninstall --force")
     background.stop()
     background.unregister()
     # What is ours and not the whole folder: somebody may have pointed MIGA_HOME at one that holds other things.

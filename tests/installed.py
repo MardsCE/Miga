@@ -2,13 +2,15 @@
 
   packaging/pack.sh http://127.0.0.1:18900 && python tests/installed.py [FOLDER] [--fake-engines]
 
-It registers a real service, unless MIGA_AUTOSTART=0.
+On the machines of GitHub it registers a real service.
 """
 import contextlib
 import functools
+import hashlib
 import http.server
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -17,6 +19,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,20 +92,55 @@ class Engines(Quiet):
         self.wfile.write(body.encode())
 
 
-def install(env):
+def install(env, *names, well=True):
     how = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Get-Content -Raw -LiteralPath $env:SCRIPT | iex; exit $LASTEXITCODE"] if WINDOWS
-           else ["sh", ROOT / "dist/install.sh"])
+           else ["sh", ROOT / "dist/install.sh", *names])
     began = time.monotonic()
-    r = subprocess.run(how, env={**env, "SCRIPT": str(ROOT / "dist/install.ps1")}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400)
+    r = subprocess.run(how, env={**env, "SCRIPT": str(ROOT / "dist/install.ps1"), "MIGA_AGENTS": " ".join(names)}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400)
     print(r.stdout, r.stderr, sep="", end="")
-    check(f"the installer ends well, in {time.monotonic() - began:.0f} s", r.returncode == 0, r.stdout + r.stderr)
+    check(f"the installer ends {'well' if well else 'saying that it failed'}, in {time.monotonic() - began:.0f} s", (r.returncode == 0) == well, r.stdout + r.stderr)
+
+
+def spoiled():
+    """A release whose service falls as it starts."""
+    folder = Path(tempfile.mkdtemp())
+    wheel = next((ROOT / "dist").glob("*.whl"))
+    with zipfile.ZipFile(wheel) as old, zipfile.ZipFile(folder / wheel.name, "w", zipfile.ZIP_DEFLATED) as new:
+        for f in old.namelist():
+            new.writestr(f, b"raise SystemExit('spoiled')" if f == "miga/server.py" else old.read(f))
+    for f in ("install.sh", "install.ps1"):
+        shutil.copy(ROOT / "dist" / f, folder)
+    lines = (ROOT / "dist/requirements.txt").read_text().replace(hashlib.sha256(wheel.read_bytes()).hexdigest(), hashlib.sha256((folder / wheel.name).read_bytes()).hexdigest())
+    (folder / "requirements.txt").write_text(lines.replace(":18900/", ":18902/"))
+    return folder
+
+
+def agents(env, miga, connected):
+    """Programs that only have a folder with settings: enough to see what Miga writes in them."""
+    files = [Path(env["HOME"]) / ".cursor/mcp.json", (Path(env["APPDATA"]) if WINDOWS else Path(env["HOME"]) / (
+        "Library/Application Support" if sys.platform == "darwin" else ".config")) / "Claude/claude_desktop_config.json"]
+    if connected is None:
+        for f in files:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text('{\n  "mcpServers": {"other": {"command": "x"}}\n}\n')
+        return
+    entries = [json.loads(f.read_text(encoding="utf-8"))["mcpServers"] for f in files]
+    if not connected:
+        return check("the agents are as they were", all(e == {"other": {"command": "x"}} for e in entries), entries)
+    command = entries[1]["miga"]
+    check("the agents have it", entries[0]["miga"]["url"].endswith(f":{PORT}/mcp") and command["command"] == miga, entries)
+    return [command["command"], *command["args"]]
 
 
 def main():
     folder = [a for a in sys.argv[1:] if not a.startswith("--")]
     home = Path(folder[0] if folder else tempfile.mkdtemp(prefix="Peña García ")) / ".miga"
-    env = {**os.environ, "MIGA_HOME": str(home), "MIGA_PORT": str(PORT), "MIGA_RELEASE": "http://127.0.0.1:18900"}
-    servers = {18900: functools.partial(Quiet, directory=ROOT / "dist")}
+    if not os.environ.get("GITHUB_ACTIONS"):        # this computer is somebody's: nothing of theirs is seen, nor changed
+        os.environ |= {"MIGA_AUTOSTART": "0", **{k: str(home.parent) for k in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA")}}
+        for k in ("XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "HERMES_HOME", "OPENCLAW_STATE_DIR"):
+            os.environ.pop(k, None)
+    env = {"HOME": str(Path.home()), **os.environ, "MIGA_HOME": str(home), "MIGA_PORT": str(PORT), "MIGA_RELEASE": "http://127.0.0.1:18900"}
+    servers = {18902: functools.partial(Quiet, directory=spoiled()), 18900: functools.partial(Quiet, directory=ROOT / "dist")}
     if "--fake-engines" in sys.argv:
         servers[18901] = Engines
         env["MIGA_SEARXNG_URL"] = "http://127.0.0.1:18901"
@@ -113,7 +151,8 @@ def main():
     # Settings go where a person writes them: the service does not see the variables of this terminal.
     home.mkdir(parents=True, exist_ok=True)
     (home / ".env").write_text("".join(f"{k}={env.pop(k)}\n" for k in ("MIGA_PORT", "MIGA_SEARXNG_URL", "MIGA_AUTOSTART") if k in env), encoding="utf-8")
-    install(env)
+    agents(env, miga, None)
+    install(env, "cursor", "claude-desktop")
     try:
         check("it answers", answers())
         page = get("/read?url=https://example.com")
@@ -129,8 +168,11 @@ def main():
                  {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}]
         asked = "".join(json.dumps(x) + "\n" for x in lines)
 
+        command = agents(env, miga, True)
+        bare = {k: v for k, v in env.items() if not k.startswith("MIGA_")}      # an agent knows nothing about where Miga is
+
         def stdio():
-            r = subprocess.run([miga, "stdio"], input=asked, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+            r = subprocess.run(command, input=asked, env=bare, capture_output=True, text=True, encoding="utf-8", timeout=120)
             return {t["name"] for line in r.stdout.splitlines() for t in json.loads(line)["result"].get("tools", ())}, r
         tools, r = stdio()
         check("an agent sees its tools", tools >= {"web_search"}, r)
@@ -143,11 +185,14 @@ def main():
         check("it answers after an update", answers())
         versions = [p.name for p in (home / "app").iterdir() if p.is_dir()]
         check("the version before it is gone", len(versions) == 1 or WINDOWS, versions)
+        install({**env, "MIGA_RELEASE": "http://127.0.0.1:18902"}, well=False)
+        check("after an update that does not work, the one before is back", until(answers))
     finally:
         subprocess.run([miga, "uninstall"], env=env, timeout=60)
         gone = until(lambda: not home.exists(), 30)
         check("uninstalled, nothing is left", gone, [str(p) for p in home.rglob("*")][:20] if home.exists() else "")
         check("nobody answers any more", not until(answers, 1))
+        agents(env, miga, False)
 
 
 if __name__ == "__main__":

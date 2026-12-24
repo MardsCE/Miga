@@ -9,9 +9,18 @@
     log/                   what the service prints
 """
 import os
+import sys
 from pathlib import Path
 
-HOME = Path(os.environ.get("MIGA_HOME") or Path.home() / ".miga").absolute()
+
+def _home():
+    if said := os.environ.get("MIGA_HOME"):
+        return Path(said).absolute()
+    app = Path(sys.prefix).parent       # the installed one knows where it is, whoever starts it
+    return app.parent if app.name == "app" and (app / "current").exists() else Path.home() / ".miga"
+
+
+HOME = _home()
 BIN, APP, SEARXNG, DATA, LOG = (HOME / name for name in ("bin", "app", "searxng", "data", "log"))
 # As people write them, and as the service reads them. In the container, compose.yml does this.
 SETTINGS = {"MIGA_BIND": "LISTEN", "MIGA_PORT": "PORT", "MIGA_HOSTS": "HOSTS", "MIGA_ENGINES": "ENGINES", "MIGA_CACHE_HOURS": "CACHE_HOURS",

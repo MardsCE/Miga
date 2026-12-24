@@ -39,7 +39,8 @@ main() {
     sh "$tmp/uv/uv" "$new" "$tmp/requirements.txt" || fail "could not install the packages"
   rm -rf "$tmp"
 
-  env -u PYTHONPATH -u PYTHONHOME "$new/bin/python" -m miga setup "$@" || fail "Miga could not start. What was there before is still there"
+  env -u PYTHONPATH -u PYTHONHOME "$new/bin/python" -m miga setup || fail "Miga could not start. What was there before is still there"
   new=      # from here on it is the one in use
+  [ $# = 0 ] || "$MIGA_HOME/bin/miga" connect "$@"
 }
 main "$@"

@@ -43,10 +43,6 @@ def main():
     for out in (sys.stdout, sys.stderr):        # on Windows, what goes to another program would be written in the alphabet of the system
         if out:     # there is none without a window
             out.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
-    if "--home" in args:        # Windows starts it from a place where no variable can be set
-        at = args.index("--home")
-        os.environ["MIGA_HOME"] = args[at + 1]
-        del args[at:at + 2]
     from . import background
     command, rest = args[0] if args else "", args[1:]
     try:
@@ -56,17 +52,20 @@ def main():
             case "watch": background.watch()
             case "stdio":
                 from .stdio import main as stdio
-                stdio()
+                stdio(*rest[:1])
             case "setup":
                 from .setup import setup
-                setup(rest)
+                setup()
             case "start": background.register(); background.start(); status()
             case "stop": background.stop(); print("✓ Stopped. It starts again with: miga start")
             case "restart": background.stop(); background.start(); status()
             case "log": print(background.told(50))
+            case "agents" | "connect" | "disconnect":
+                from . import agents, home
+                sys.exit(agents.main(args, home.address()))
             case "uninstall":
                 from .setup import uninstall
-                uninstall()
+                uninstall("--force" in rest)
             case _: print(__doc__); sys.exit(0 if command in ("help", "-h", "--help") else 2)
     except background.Problem as e:
         sys.exit(f"✗ {e}")
