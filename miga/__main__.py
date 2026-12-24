@@ -32,7 +32,7 @@ def serve(watched=False):
 def status():
     from . import background, home
     if not background.answers():
-        raise background.Problem(f"Miga is not running. Start it with: miga start\nThe last thing it said: {background.told()}")
+        raise background.Problem(f"Miga is not running. Start it with: {home.typed()} start\nThe last thing it said: {background.told()}")
     with home.ask(home.address(), timeout=5) as r:
         print(r.read().decode())
 
@@ -42,7 +42,7 @@ def main():
     for out in (sys.stdout, sys.stderr):        # on Windows, what goes to another program would be written in the alphabet of the system
         if out:     # there is none without a window
             out.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
-    from . import background
+    from . import background, home
     command, rest = args[0] if args else "", args[1:]
     try:
         match command:
@@ -56,11 +56,11 @@ def main():
                 from .setup import setup
                 setup()
             case "start": background.register(); background.start(); status()
-            case "stop": background.stop(); print("✓ Stopped. It starts again with: miga start")
+            case "stop": background.stop(); print(f"✓ Stopped. It starts again with: {home.typed()} start")
             case "restart": background.stop(); background.start(); status()
             case "log": print(background.told(50))
             case "agents" | "connect" | "disconnect":
-                from . import agents, home
+                from . import agents
                 sys.exit(agents.main(args, home.address()))
             case "uninstall":
                 from .setup import uninstall

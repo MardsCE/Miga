@@ -35,7 +35,6 @@ In Hermes that "success" also keeps its own fallback from starting. It is the pr
 - You want a Python library, not a service: ddgs.
 - You work mostly with papers: [arxiv-mcp-server](https://github.com/blazickjp/arxiv-mcp-server) keeps those of arXiv on disk and reads their
   LaTeX, and [paper-search-mcp](https://github.com/openags/paper-search-mcp) searches several archives. This one only [reads them](how-it-works.md#papers).
-- You cannot run Docker: wigolo (npm) or free-search-mcp (one binary).
 
 **What this one adds**
 - It becomes the native search backend of Hermes and OpenClaw, not one more tool beside the built-in one.

@@ -127,7 +127,7 @@ class Everyone(Base):
                                env={**os.environ, "PYTHONPATH": str(Path(agents.__file__).parent.parent), "PYTHONIOENCODING": "utf-8", "MIGA_HOME": str(self.home / ".miga")})
             return p.returncode, p.stdout + p.stderr
         code, out = miga("agents")
-        self.assertRegex(out, r"(?s)claude +not connected.*cursor +not connected.*miga connect claude")
+        self.assertRegex(out, r"(?s)claude +not connected.*cursor +not connected.*miga'? connect claude")
         self.assertEqual(code, 0)
         self.assertEqual(miga("connect", "cursor")[0], 0)
         self.assertRegex(miga("agents")[1], r"cursor +connected")

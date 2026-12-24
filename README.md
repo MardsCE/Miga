@@ -27,8 +27,8 @@ bread at the end, it says so.
 </picture>
 
 ## Install
-You need [Docker](https://docs.docker.com/get-started/get-docker/) 25 or newer (on Windows and macOS, Docker Desktop). Nothing is compiled or
-cloned. It takes about 480 MB of disk, and 200 MB of memory at rest ([how that compares](evals/README.md#memory-and-processor)).
+Nothing is needed first: no Docker, no Python, no administrator. It downloads about 120 MB, takes 230 MB of disk, all in one folder (`~/.miga`), and less than 200 MB of
+memory at rest ([how that compares](evals/README.md#memory-and-processor)).
 
 ### Let your agent do it
 Paste this into Hermes, OpenClaw, Claude Code, Codex, or any other agent that can run commands:
@@ -39,34 +39,44 @@ https://raw.githubusercontent.com/MardsCE/miga/HEAD/docs/agent-install.md
 ```
 
 ### Or with one command
-**Linux, macOS, or Windows with WSL.** At the end, [your agent](#works-with), or several:
+Change `hermes` for [your agent](#works-with), several of them, or `all`.
+
+**Linux, macOS, or Windows with WSL:**
 
 ```bash
-curl -fsSL https://github.com/MardsCE/miga/releases/latest/download/install.sh | bash -s hermes
+curl -fsSL https://github.com/MardsCE/miga/releases/latest/download/install.sh | sh -s hermes
 ```
 
-**Windows, in PowerShell.** Then connect your agent with [its command](docs/agent-install.md#commands-by-agent):
+**Windows, in PowerShell:**
 
 ```powershell
-irm https://github.com/MardsCE/miga/releases/latest/download/compose.yml | docker compose -f - up -d --wait
+$env:MIGA_AGENTS = "hermes"; irm https://github.com/MardsCE/miga/releases/latest/download/install.ps1 | iex
 ```
 
-**To update,** run the same command again. **To undo it,** `~/.miga/install.sh remove hermes` puts back what that agent had, and
-`~/.miga/install.sh remove` stops the service (on Windows, `docker compose -p miga down`). Open http://127.0.0.1:8890 to see whether it is working.
+From then on it starts with your computer. The same command updates it, and if the new version does not work on your computer, the one you had stays.
 
-Tested on Linux. On macOS and Windows it is the same image, but nobody has tried it there yet: [tell us](https://github.com/MardsCE/miga/issues) how
-it goes.
+On Windows, `~\.miga\bin\miga`:
+
+```bash
+~/.miga/bin/miga                      # is it working? Also at http://127.0.0.1:8890
+~/.miga/bin/miga connect claude       # gives it to another agent
+~/.miga/bin/miga disconnect claude    # takes it away, and puts back what that agent had
+~/.miga/bin/miga uninstall            # disconnects them all and deletes everything
+```
+
+Every change is installed, used, updated and uninstalled by a program on Windows, macOS and Linux, with Intel and ARM processors. With people it is newer:
+[tell us](https://github.com/MardsCE/miga/issues) how it goes. Rather have it in Docker? [That works too](docs/connect.md#with-docker).
 
 ## Works with
 | | |
 |---|---|
-| **One command:** `install.sh NAME` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
+| **One command:** `miga connect NAME` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
 | **Anything with MCP** | `http://127.0.0.1:8890/mcp`, or a [command](docs/connect.md#mcp-by-command) if it only accepts commands |
 | **Anything with a SearXNG setting** (Open WebUI, LangChain...) | `http://127.0.0.1:8890`, or [`/passages`](docs/connect.md#anything-that-takes-a-searxng-address) if it does not open the pages itself |
 | **Anything with a Firecrawl setting** (its official Python and JavaScript clients...) | `http://127.0.0.1:8890` and any key |
 | **Your own code** | `GET /search?q=` and `GET /read?url=`, in JSON ([API](docs/how-it-works.md#http-api)) |
 
-What was tested and how, agents in containers or on other machines, and what the installer changes: [docs/connect.md](docs/connect.md).
+What was tested and how, agents in containers or on other machines, and what connecting changes: [docs/connect.md](docs/connect.md).
 
 ## How it works
 <picture>
@@ -144,8 +154,9 @@ Something else may suit you better: [docs/landscape.md](docs/landscape.md).
 | | |
 |---|---|
 | `miga/` | The service: search, reading, HTTP API and MCP |
-| `compose.yml`, `install.sh` | All that gets installed, with SearXNG's configuration inside |
-| `.github/` | Tests every change, and publishes the image only after trying it |
+| `packaging/` | The installers, and what a release brings |
+| `compose.yml`, `Dockerfile` | The same, in Docker |
+| `.github/` | Tests every change, and publishes a version only after installing it |
 | `miga/plugins/` | The Hermes and OpenClaw plugins |
 | `evals/` | Benchmarks and how to repeat them |
 | `CHANGELOG.md` | What is new in each version |
@@ -154,17 +165,17 @@ Something else may suit you better: [docs/landscape.md](docs/landscape.md).
 
 | piece | what for | licence |
 |---|---|---|
-| [SearXNG](https://github.com/searxng/searxng) | querying the search engines; runs unmodified in its own container | AGPL-3.0 |
+| [SearXNG](https://github.com/searxng/searxng) | querying the search engines; runs unmodified, as a separate program | AGPL-3.0 |
 | `trafilatura`, `lxml` | getting the clean text of a page | Apache-2.0, BSD |
 | `pypdf` | reading PDFs | BSD |
 | `httpx`, `httpcore` | downloading over HTTP/2 and checking which address it connects to | BSD |
 | `mcp`, `pydantic` | MCP server | MIT |
 | `starlette`, `uvicorn` | HTTP server | BSD |
 
-Nine direct ones, 47 packages in all, pinned in `uv.lock`. The cache, the pace per engine and the passage selection (BM25) are our own code.
+Nine direct ones, 47 packages in all and 22 more for SearXNG, pinned in `uv.lock`. The cache, the pace per engine and the passage selection (BM25) are our own code.
 The plugins install nothing.
 </details>
 
 ## Licence
-[MIT](LICENSE). SearXNG is AGPL-3.0; it runs unmodified in a container of its own. Not affiliated with SearXNG or Firecrawl: it only
+[MIT](LICENSE). SearXNG is AGPL-3.0; it is downloaded from its authors and runs unmodified, as a separate program. Not affiliated with SearXNG or Firecrawl: it only
 speaks the same formats.

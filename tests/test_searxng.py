@@ -167,7 +167,7 @@ class Download(Base):
         self.assertEqual((folder.is_dir(), sleep.call_count, self.left()), (True, 2, [x.COMMIT]))
 
     def test_what_others_left_goes_away_but_not_what_is_in_use(self):
-        for name, age in {"old": 7200, "new-1": 7200, "new-2": 0, x.COMMIT: 7200, "temp-1": 7200, "temp-2": 0}.items():
+        for name, age in {"new-1": 7200, "new-2": 0, x.COMMIT: 7200, "temp-1": 7200, "temp-2": 0}.items():
             (home.SEARXNG / name).mkdir(parents=True)
             os.utime(home.SEARXNG / name, (time.time() - age,) * 2)
         x.tidy()

@@ -26,8 +26,8 @@ Se llama Miga porque sigue el rastro hasta la página que pidió tu agente y, si
 </picture>
 
 ## Instalar
-Necesitas [Docker](https://docs.docker.com/get-started/get-docker/) 25 o más nuevo (en Windows y macOS, Docker Desktop). No se compila ni se
-clona nada. Ocupa unos 480 MB de disco y 200 MB de memoria en reposo ([comparado con otros](evals/README.md#memory-and-processor)).
+No hace falta nada antes: ni Docker, ni Python, ni ser administrador. Descarga unos 120 MB, ocupa 230 MB de disco, todo en una carpeta (`~/.miga`), y menos de 200 MB de
+memoria en reposo ([comparado con otros](evals/README.md#memory-and-processor)).
 
 ### Que lo haga tu agente
 Pega esto en Hermes, OpenClaw, Claude Code, Codex o cualquier otro agente que pueda ejecutar comandos:
@@ -38,33 +38,44 @@ https://raw.githubusercontent.com/MardsCE/miga/HEAD/docs/agent-install.md
 ```
 
 ### O con un comando
-**Linux, macOS o Windows con WSL.** Al final, [tu agente](#funciona-con), o varios:
+Cambia `hermes` por [tu agente](#funciona-con), por varios o por `all` (todos).
+
+**Linux, macOS o Windows con WSL:**
 
 ```bash
-curl -fsSL https://github.com/MardsCE/miga/releases/latest/download/install.sh | bash -s hermes
+curl -fsSL https://github.com/MardsCE/miga/releases/latest/download/install.sh | sh -s hermes
 ```
 
-**Windows, en PowerShell.** Después conecta tu agente con [su comando](docs/agent-install.md#commands-by-agent):
+**Windows, en PowerShell:**
 
 ```powershell
-irm https://github.com/MardsCE/miga/releases/latest/download/compose.yml | docker compose -f - up -d --wait
+$env:MIGA_AGENTS = "hermes"; irm https://github.com/MardsCE/miga/releases/latest/download/install.ps1 | iex
 ```
 
-**Para actualizar,** repite el mismo comando. **Para deshacerlo,** `~/.miga/install.sh remove hermes` le devuelve a ese agente lo que tenía, y
-`~/.miga/install.sh remove` detiene el servicio (en Windows, `docker compose -p miga down`). Abre http://127.0.0.1:8890 para ver si está funcionando.
+Desde ese momento arranca con tu computadora. El mismo comando la actualiza y, si la versión nueva no funciona en tu equipo, se queda la que tenías.
 
-Probado en Linux. En macOS y Windows es la misma imagen, pero nadie lo ha probado todavía: [cuéntanos](https://github.com/MardsCE/miga/issues) qué tal.
+En Windows, `~\.miga\bin\miga`:
+
+```bash
+~/.miga/bin/miga                      # ¿está funcionando? También en http://127.0.0.1:8890
+~/.miga/bin/miga connect claude       # se la da a otro agente
+~/.miga/bin/miga disconnect claude    # se la quita y le devuelve lo que tenía
+~/.miga/bin/miga uninstall            # la desconecta de todos y borra todo
+```
+
+Un programa instala, usa, actualiza y desinstala cada cambio en Windows, macOS y Linux, con procesadores Intel y ARM. Con personas es más nueva:
+[cuéntanos](https://github.com/MardsCE/miga/issues) qué tal. ¿La prefieres en Docker? [También se puede](docs/connect.md#with-docker).
 
 ## Funciona con
 | | |
 |---|---|
-| **Un comando:** `install.sh NOMBRE` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
+| **Un comando:** `miga connect NOMBRE` | `claude` · `claude-desktop` · `codex` · `opencode` · `gemini` · `cursor` · `vscode` · `hermes` · `openclaw` |
 | **Cualquiera con MCP** | `http://127.0.0.1:8890/mcp`, o un [comando](docs/connect.md#mcp-by-command) si solo acepta comandos |
 | **Cualquiera que permita poner un SearXNG** (Open WebUI, LangChain...) | `http://127.0.0.1:8890`, o [`/passages`](docs/connect.md#anything-that-takes-a-searxng-address) si no abre las páginas por su cuenta |
 | **Cualquiera que permita poner un Firecrawl** (sus clientes oficiales de Python y JavaScript...) | `http://127.0.0.1:8890` y cualquier clave |
 | **Tu propio código** | `GET /search?q=` y `GET /read?url=`, en JSON ([API](docs/how-it-works.md#http-api)) |
 
-Qué se probó y cómo, agentes en contenedores o en otra máquina, y qué cambia el instalador: [docs/connect.md](docs/connect.md).
+Qué se probó y cómo, agentes en contenedores o en otra máquina, y qué cambia al conectarlos: [docs/connect.md](docs/connect.md).
 
 ## Cómo funciona
 <picture>
@@ -142,8 +153,9 @@ Quizá te convenga más otra cosa: [docs/landscape.md](docs/landscape.md).
 | | |
 |---|---|
 | `miga/` | El servicio: búsqueda, lectura, API HTTP y MCP |
-| `compose.yml`, `install.sh` | Todo lo que se instala, con la configuración de SearXNG dentro |
-| `.github/` | Prueba cada cambio y publica la imagen solo después de probarla |
+| `packaging/` | Los instaladores y lo que lleva cada versión |
+| `compose.yml`, `Dockerfile` | Lo mismo, en Docker |
+| `.github/` | Prueba cada cambio y publica una versión solo después de instalarla |
 | `miga/plugins/` | Los plugins de Hermes y OpenClaw |
 | `evals/` | Las pruebas comparativas y cómo repetirlas |
 | `CHANGELOG.md` | Qué cambia en cada versión (en inglés) |
@@ -152,17 +164,17 @@ Quizá te convenga más otra cosa: [docs/landscape.md](docs/landscape.md).
 
 | pieza | para qué | licencia |
 |---|---|---|
-| [SearXNG](https://github.com/searxng/searxng) | consultar los buscadores; corre sin modificar en su propio contenedor | AGPL-3.0 |
+| [SearXNG](https://github.com/searxng/searxng) | consultar los buscadores; corre sin modificar, como programa aparte | AGPL-3.0 |
 | `trafilatura`, `lxml` | sacar el texto limpio de una página | Apache-2.0, BSD |
 | `pypdf` | leer PDF | BSD |
 | `httpx`, `httpcore` | descargar por HTTP/2 y comprobar a qué dirección se conecta | BSD |
 | `mcp`, `pydantic` | servidor MCP | MIT |
 | `starlette`, `uvicorn` | servidor HTTP | BSD |
 
-Nueve directas, 47 paquetes en total, fijados en `uv.lock`. La caché, el ritmo por buscador y la selección de fragmentos (BM25) son código propio.
+Nueve directas, 47 paquetes en total y 22 más para SearXNG, fijados en `uv.lock`. La caché, el ritmo por buscador y la selección de fragmentos (BM25) son código propio.
 Los plugins no instalan nada.
 </details>
 
 ## Licencia
-[MIT](LICENSE). SearXNG es AGPL-3.0; corre sin modificar en su propio contenedor. Sin relación con SearXNG ni con Firecrawl: solo habla los
+[MIT](LICENSE). SearXNG es AGPL-3.0; se descarga de sus autores y corre sin modificar, como programa aparte. Sin relación con SearXNG ni con Firecrawl: solo habla los
 mismos formatos.

@@ -1,6 +1,6 @@
 [project]
 name = "miga"
-version = "0.2.0"
+version = "0.3.0"
 description = "Self-hosted web search and page reading for AI agents"
 license = "MIT"
 requires-python = ">=3.14"

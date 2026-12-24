@@ -463,8 +463,8 @@ def connect(names, url=URL):
         try:
             tools = plugin(url) if plugin else _connect_mcp(name, url) or "web_search and web_read"
         except Failed as e:
-            raise Failed(f"{e}\n  Other ways: {DOCS}" + (f"\n  To leave it as it was: miga disconnect {name}" if plugin and connected(name) else "")) from None
-        _say(f"✓ {name} has {tools}. {RESTART.get(name, 'Restart its open sessions')}. To undo: miga disconnect {name}")
+            raise Failed(f"{e}\n  Other ways: {DOCS}" + (f"\n  To leave it as it was: {home.typed()} disconnect {name}" if plugin and connected(name) else "")) from None
+        _say(f"✓ {name} has {tools}. {RESTART.get(name, 'Restart its open sessions')}. To undo: {home.typed()} disconnect {name}")
     return _each(names, work, lambda here: here)
 
 
@@ -514,7 +514,7 @@ def show():
     if not here:
         _say("  None of the agents that Miga knows is on this machine.")
     if rest := [n for n, state in here.items() if state == "not connected"]:
-        _say(f"Connect one with: miga connect {rest[0]}, or all of them with: miga connect all")
+        _say(f"Connect one with: {home.typed()} connect {rest[0]}, or all of them with: {home.typed()} connect all")
     _say(f"Any other: {DOCS}")
 
 

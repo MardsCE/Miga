@@ -9,7 +9,10 @@
     data/                  the cache
     log/                   what the service prints
 """
+import contextlib
 import os
+import shlex
+import shutil
 import sys
 import urllib.request
 from pathlib import Path
@@ -64,8 +67,20 @@ def change(name, value):
 
 def address():
     said = {**written(), **os.environ}
-    host = said.get("MIGA_BIND") or "127.0.0.1"
+    host = (said.get("MIGA_BIND") or "127.0.0.1").split(",")[0]
     return f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{said.get('MIGA_PORT') or 8890}"
+
+
+def typed():
+    """What to write in a terminal to call Miga: it is not in the PATH, unless somebody puts it there."""
+    here = BIN / "miga"
+    if (found := shutil.which("miga")) and Path(found).with_suffix("") == here:
+        return "miga"
+    with contextlib.suppress(ValueError):
+        short = str(here.relative_to(Path.home()))
+        if shlex.quote(Path(short).as_posix()) == Path(short).as_posix():
+            return str(Path("~", short))
+    return "& '" + str(here).replace("'", "''") + "'" if os.name == "nt" else shlex.quote(str(here))
 
 
 def private(folder):

@@ -1,12 +1,14 @@
-# Without Docker, on the three systems. While it is being written, on its own branch only.
-name: without docker
+# Every push is tested on Windows, macOS and Linux: the unit tests, the installers as a person would use them, the real agents, and Docker.
+name: test
 on:
   push:
-    branches: [no-docker]
+    branches: [main, no-docker]
+  pull_request:
+  workflow_call:        # by release.yml
 permissions:
   contents: read
 concurrency:
-  group: native-${{ github.ref }}
+  group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -112,3 +114,20 @@ jobs:
           cat agents.log
           awk '{printf "%s%%0A", $0} END {print ""}' agents.log | tr -d '\r' | cut -c1-3900 | sed 's/^/::notice title=agents::/'
           [ "$(grep -cE '^(connect|again|disconnect): 0' agents.log)" = 3 ]
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1     # v7.0.1
+      - name: Build the image and start it as compose.yml says
+        run: |
+          image=$(sed -n 's/^ *image: *\(ghcr\.io[^ ]*\).*/\1/p' compose.yml)
+          docker build -t "$image" .
+          docker compose -f - up -d --wait < compose.yml
+          curl -fsS http://127.0.0.1:8890/ | grep "Miga is running"
+      - name: Unit tests, with the Python and the packages of the image
+        run: |
+          image=$(sed -n 's/^ *image: *\(ghcr\.io[^ ]*\).*/\1/p' compose.yml)
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 "$image" \
+            /app/.venv/bin/python -m unittest discover -t . tests

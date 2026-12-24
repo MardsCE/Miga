@@ -49,6 +49,11 @@ def python(window=True):
     return str(quiet if WINDOWS and not window and quiet.exists() else sys.executable)
 
 
+def miga(*args, window=True):
+    """What runs this same Miga. With -I, because otherwise Python would look for it first in the folder where it is started, and in PYTHONPATH."""
+    return [python(window), "-I", "-m", "miga", *args]
+
+
 def answers(url=None, wait=0.0):
     """Whether Miga, and not another program, answers at the address; it is given `wait` seconds to start."""
     end = time.monotonic() + wait
@@ -166,24 +171,24 @@ def register():
     if WINDOWS:
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, subprocess.list2cmdline([python(window=False), "-m", "miga", "watch"]))
+            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, subprocess.list2cmdline(miga("watch", window=False)))
     elif MAC:
         _agent().parent.mkdir(parents=True, exist_ok=True)
         log = str(home.LOG / "miga.log")
         _agent().write_bytes(plistlib.dumps({
-            "Label": LABEL, "ProgramArguments": [python(), "-m", "miga", "serve"], "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 5,
+            "Label": LABEL, "ProgramArguments": miga("serve"), "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 5,
             "Umask": 0o077, "StandardOutPath": log, "StandardErrorPath": log,
             "SoftResourceLimits": {"NumberOfFiles": 4096}}))        # it is 256 otherwise
     elif _systemd():
         _unit().parent.mkdir(parents=True, exist_ok=True)
-        _unit().write_text(UNIT.format(command=" ".join(map(_quoted, (python(), "-m", "miga", "serve")))), encoding="utf-8")
+        _unit().write_text(UNIT.format(command=" ".join(map(_quoted, miga("serve")))), encoding="utf-8")
         _run("systemctl", "--user", "daemon-reload")
         _run("systemctl", "--user", "enable", NAME)
         # Without this it would wait for somebody to log in, and stop when they leave.
         if _run("loginctl", "enable-linger", check=False).returncode:
             return "It runs while you are logged in. To have it always: sudo loginctl enable-linger " + (os.environ.get("USER") or "YOUR_USER")
     else:
-        return "This system has no systemd: after a restart, Miga starts with the first agent that uses `miga stdio`, or with `miga start`."
+        return f"This system has no systemd: after a restart, Miga starts with the first agent that uses `miga stdio`, or with: {home.typed()} start"
 
 
 def unregister():
@@ -222,7 +227,7 @@ def start():
 def alone():
     """Opens the watcher as a process that outlives this one, its terminal and the agent that called it."""
     def go(**how):
-        subprocess.Popen([python(window=False), "-m", "miga", "watch"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen(miga("watch", window=False), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, cwd=home.HOME, **how)
     if not WINDOWS:
         return go(start_new_session=True)
@@ -271,7 +276,7 @@ def watch():
     with the_only_one(), open(log, "ab") as out:
         while True:
             began = time.monotonic()
-            child = subprocess.Popen([python(), "-m", "miga", "serve", "--watched"], stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+            child = subprocess.Popen(miga("serve", "--watched"), stdin=subprocess.DEVNULL, stdout=out, stderr=out,
                                      creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
             try:
                 if child.wait() == 0:

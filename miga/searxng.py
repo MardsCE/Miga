@@ -249,10 +249,10 @@ class SearXNG:
 
 
 def tidy():
-    """Other versions, and what a Miga that ended abruptly left, go away. Not what another one is downloading or using now."""
+    """What a Miga that ended abruptly left goes away. Not what another one is downloading or using now."""
     home.SEARXNG.mkdir(parents=True, exist_ok=True)
-    for old in home.SEARXNG.iterdir():
-        if old.name != COMMIT and old.stat().st_mtime < time.time() - 3600:
+    for old in [*home.SEARXNG.glob("temp-*"), *home.SEARXNG.glob("new-*")]:
+        if old.stat().st_mtime < time.time() - 3600:
             shutil.rmtree(old, ignore_errors=True)
 
 

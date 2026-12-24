@@ -73,6 +73,11 @@ def listener():
     return int(out.split()[0]) if out.split() else None
 
 
+def processes(home):
+    """Those that run from its folder. On Windows, with one of them the folder would still be there."""
+    return [] if WINDOWS else [row for row in subprocess.run(["ps", "-A", "-ww", "-o", "pid=,args="], capture_output=True, text=True).stdout.splitlines() if f"{home}/" in row]
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -155,6 +160,8 @@ def main():
     install(env, "cursor", "claude-desktop")
     try:
         check("it answers", answers())
+        size = sum(f.stat().st_size for f in home.rglob("*") if f.is_file() and not f.is_symlink()) >> 20
+        print(f"::notice title={sys.platform}::{size} MB on disk", flush=True)
         page = get("/read?url=https://example.com")
         check("it reads a page", "Example Domain" in page, page)
         found = json.loads(get("/search?q=python&limit=5"))
@@ -188,13 +195,16 @@ def main():
         versions = [p.name for p in (home / "app").iterdir() if p.is_dir()]
         check("the version before it is gone", len(versions) == 1 or WINDOWS, versions)
         install({**env, "MIGA_RELEASE": "http://127.0.0.1:18902"}, well=False)
-        check("after an update that does not work, the one before is back", until(answers))
+        check("after an update that does not work, the one before is there", answers())
     finally:
         subprocess.run([miga, "uninstall"], env=env, timeout=60)
         gone = until(lambda: not home.exists(), 30)
         check("uninstalled, nothing is left", gone, [str(p) for p in home.rglob("*")][:20] if home.exists() else "")
+        check("nor any process", until(lambda: not processes(home), 10), processes(home))
         check("nobody answers any more", not until(answers, 1))
         agents(env, miga, False)
+        if not folder:
+            shutil.rmtree(home.parent)
 
 
 if __name__ == "__main__":

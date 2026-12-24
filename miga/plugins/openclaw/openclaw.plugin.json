@@ -2,7 +2,7 @@
   "id": "miga",
   "name": "Miga",
   "description": "Local web search and page reading, no API keys. Needs the Miga service running.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "categories": ["web"],
   "contracts": {
     "webSearchProviders": ["miga"],

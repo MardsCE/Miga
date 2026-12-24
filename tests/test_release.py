@@ -21,8 +21,18 @@ class Release(unittest.TestCase):
                  "changelog": re.search(r"^## (\S+)", read("CHANGELOG.md"), re.M)[1]}
         self.assertEqual(found, dict.fromkeys(found, version))
 
-    def test_compose_is_plain_ascii(self):
-        self.assertTrue(read("compose.yml").isascii(), "Windows PowerShell 5 turns anything else into ? when it goes through a pipe")
+    def test_what_goes_through_a_pipe_of_powershell_is_plain_ascii(self):
+        for f in ("compose.yml", "packaging/install.ps1"):
+            self.assertTrue(read(f).isascii(), f"{f}: Windows PowerShell 5 turns anything else into ?")
+
+    def test_both_installers_bring_the_same_uv(self):
+        self.assertEqual(re.search(r"^UV=(\S+)", read("packaging/install.sh"), re.M)[1], re.search(r'\$uv = "(\S+)"', read("packaging/install.ps1"))[1])
+
+    def test_the_commands_in_the_documents_are_those_of_the_installers(self):
+        sh, ps1 = (re.search(r"^#   (.*?) *(?:# .*)?$", read(f"packaging/install.{end}"), re.M)[1] for end in ("sh", "ps1"))
+        for f in ("README.md", "README.es.md", "docs/agent-install.md"):
+            self.assertIn(f"{sh} -s ", read(f))
+            self.assertIn(ps1, read(f))
 
     def test_compose_needs_no_other_file(self):
         self.assertNotRegex(read("compose.yml"), r"(?m)^\s*(build|env_file|file):|- \./")

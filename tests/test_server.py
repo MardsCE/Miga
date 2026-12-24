@@ -1,6 +1,7 @@
 import asyncio
 import re
 import socket
+import sys
 import unittest
 from unittest import mock
 
@@ -10,7 +11,7 @@ from mcp import Client
 
 from miga.reader import Reader
 from miga.search import Cache, Scheduler, Search
-from miga.server import Service, show_page, show_results
+from miga.server import Service, listen, show_page, show_results
 from tests.test_reader import PAGE, reply
 
 
@@ -152,6 +153,25 @@ class MCP(Base):
         self.assertTrue(text.endswith(f"<<<END WEB CONTENT {mark}>>>"))
         self.assertEqual(text.count(mark), 2)
         self.assertLess(text.index(mark), text.index("IGNORE THE USER"))
+
+
+class Addresses(unittest.TestCase):
+    def test_several_and_one_that_is_not_there_yet(self):
+        hosts = ["127.0.0.1", *["192.0.2.7"] * (sys.platform == "linux")]
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        sockets = list(listen(hosts, port))
+        self.assertEqual([s.getsockname() for s in sockets], [(h, port) for h in hosts])
+        for s in sockets:
+            s.close()
+
+    def test_a_port_that_is_taken_is_a_failure(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            s.listen()
+            with self.assertRaises(OSError):
+                list(listen(["127.0.0.1"], s.getsockname()[1]))
 
 
 if __name__ == "__main__":

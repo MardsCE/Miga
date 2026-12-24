@@ -1,5 +1,26 @@
 # Changes
 
+## 0.3.0 (not published yet)
+It no longer needs Docker, on Windows, macOS or Linux. **To update,** run the command in the [README](https://github.com/MardsCE/Miga/blob/v0.3.0/README.md#or-with-one-command). It
+stops the version that ran in Docker, keeps your settings, and deletes that version once this one works. If this one does not work on your computer, the other starts again.
+
+**Lighter, and easier to install**
+- One command on each system, Windows included, with no administrator and nothing to install first. It downloads about 120 MB instead of 176, and takes 230 MB of disk instead of 480.
+- `miga connect` and `miga disconnect` work the same on the three systems, with nine agents. They keep the comments of the files they edit.
+- An update is first tried at another address, while the version you have is still at work. If it fails, nothing has been touched.
+- SearXNG opens when somebody is going to search, and closes after 15 minutes without searches.
+
+**Finds more**
+- It also looks for fragments of words when it chooses what to bring of a page, so it finds an answer written in another form or in a similar language. In 1,185 questions with
+  a known answer, the text it sends had it in 870 instead of 743, with the same tokens. In 56 searches that agents had really made nothing changed. [How it was measured](https://github.com/MardsCE/Miga/blob/v0.3.0/docs/how-it-works.md#when-the-page-says-it-in-other-words).
+- The first searches after a start no longer lose engines while the disk is busy.
+
+**Corrected**
+- The README said that nobody else is contacted, and in 0.2.0 and 0.1.0 it was not true: a plugin that SearXNG brings downloaded a list of rules, for cleaning addresses, from
+  cdn.jsdelivr.net when it started, or from clearurls.xyz if the first one failed. Your searches were not in that request. That plugin is off now.
+
+**Docker** is still there for those who want it: [how](https://github.com/MardsCE/Miga/blob/v0.3.0/docs/connect.md#with-docker).
+
 ## 0.2.0 (24 December 2026)
 Faster, lighter on tokens, and with more ways to notice that something went wrong. **To update,** run again the command you installed it with.
 

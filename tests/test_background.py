@@ -48,10 +48,56 @@ class Settings(Folder):
         self.assertEqual((self.home / ".env").read_text(encoding="utf-8"), "# mine\nMIGA_HOSTS=ñandú\nMIGA_PORT=8891\n")
 
 
+class Typed(unittest.TestCase):
+    def test_what_people_are_told_to_type_works_in_their_terminal(self):
+        for where in ({"dir": Path.home(), "prefix": "miga-test-"}, {"prefix": "it's Peña García "}):
+            with tempfile.TemporaryDirectory(**where) as d, mock.patch.object(home, "BIN", Path(d)):
+                program = Path(d) / ("miga.cmd" if background.WINDOWS else "miga")
+                program.write_text("@echo it is %1" if background.WINDOWS else '#!/bin/sh\necho "it is $1"')
+                program.chmod(0o700)
+                shell = ("powershell", "-NoProfile", "-Command") if background.WINDOWS else ("sh", "-c")
+                self.assertEqual(home.typed().startswith("~"), "dir" in where)
+                r = subprocess.run([*shell, f"{home.typed()} me"], capture_output=True, text=True)
+                self.assertEqual(r.stdout.strip(), "it is me", (home.typed(), r.stderr))
+
+
+class FromDocker(Folder):
+    def move(self, containers="", fails=()):
+        asked = []
+
+        def run(*command, **_):
+            asked.append(" ".join(command[1:]).replace(str(self.home), "HOME"))
+            return subprocess.CompletedProcess(command, int(any(f in asked[-1] for f in fails)), containers if command[1] == "ps" else "", "")
+        with mock.patch.object(background, "_run", run), mock.patch.object(setup.shutil, "which", return_value="docker"), mock.patch("builtins.print") as said:
+            forget, bring_back = setup.from_docker()
+            bring_back()
+            forget()
+        return [a for a in asked if a.startswith("compose")], " ".join(str(c.args[0]) for c in said.mock_calls)
+
+    def test_one_that_was_started_through_a_pipe_as_on_windows(self):
+        done, said = self.move("-\n-\n")
+        self.assertEqual(done, ["compose -p miga stop", "compose -p miga start", "compose -p miga down --volumes --rmi all"])
+        self.assertIn("is gone", said)
+
+    def test_one_that_the_installer_left_here(self):
+        self.home.mkdir()
+        (self.home / "compose.yml").write_text("name: miga")
+        self.assertEqual(self.move()[0][0], "compose --project-directory HOME -f " + str(Path("HOME/compose.yml")) + " stop")
+        self.assertFalse((self.home / "compose.yml").exists())
+
+    def test_one_that_came_from_somewhere_else_is_not_touched(self):
+        self.assertEqual(self.move("/home/me/miga/compose.yml\n"), ([], ""))
+
+    def test_one_that_does_not_stop_is_left_and_said(self):
+        done, said = self.move("-", fails=["stop"])
+        self.assertEqual(done, ["compose -p miga stop"])
+        self.assertIn("docker compose -p miga down --volumes --rmi all", said)
+
+
 class Goodbye(Folder):
     @unittest.skipIf(background.WINDOWS, "there another program deletes it, once this one has ended")
     def test_it_deletes_its_own_and_nothing_else(self):
-        for name in ("app/1/lib", "data", "photos"):
+        for name in ("app/1/lib", "data", "photos", "tmp.x"):
             (self.home / name).mkdir(parents=True)
         (self.home / ".env").write_text("MIGA_PORT=1\n")
         with mock.patch.object(background, "stop"), mock.patch.object(background, "unregister"), mock.patch("builtins.print"):
@@ -60,6 +106,36 @@ class Goodbye(Folder):
             (self.home / "photos").rmdir()
             setup.uninstall()
         self.assertFalse(self.home.exists())
+
+
+class Rehearsal(Folder):
+    def test_what_does_not_work_is_said_and_leaves_nothing(self):
+        for script, said in (("raise SystemExit('spoiled')", "spoiled"), ("", "nothing")):
+            program = Path(tempfile.mkdtemp()) / "service.py"
+            self.addCleanup(setup.shutil.rmtree, program.parent)
+            program.write_text(script)
+            opened = subprocess.Popen
+            with (mock.patch.object(subprocess, "Popen", lambda command, **how: opened([sys.executable, str(program)], **how)),
+                  self.assertRaisesRegex(background.Problem, f"does not work on this computer. What it says: {said}")):
+                setup.rehearse()
+        self.assertEqual(list(self.home.iterdir()), [])
+
+
+class Update(Folder):
+    def test_if_the_new_one_does_not_start_the_one_before_is_put_back(self):
+        old = self.home / "app/1" / Path(sys.executable).relative_to(sys.prefix)
+        old.parent.mkdir(parents=True)
+        old.touch()
+        (self.home / "app/current").write_text(str(self.home / "app/1"), encoding="utf-8")
+        did = []
+        quiet = dict.fromkeys(("compiled", "rehearse", "free_port"), mock.DEFAULT)
+        with (mock.patch.multiple(setup, **quiet, from_docker=lambda: (lambda: did.append("forget"), lambda: did.append("docker back"))), mock.patch.object(setup.searxng, "install"),
+              mock.patch.multiple(background, pid=lambda: None, stop=mock.DEFAULT, answers=lambda: False, register=mock.DEFAULT, unregister=mock.DEFAULT,
+                                  start=mock.Mock(side_effect=background.Problem("no")), _run=lambda *command, **_: did.append(command)),
+              self.assertRaisesRegex(background.Problem, "no")):
+            setup.setup()
+        self.assertEqual(did, [(str(old), "-I", "-m", "miga", "start"), "docker back"])
+        self.assertEqual((self.home / "app/current").read_text(encoding="utf-8"), str(self.home / "app/1"))
 
 
 class Patience(unittest.TestCase):

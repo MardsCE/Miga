@@ -41,7 +41,7 @@
     Run "could not install the packages" "$tmp\uv\uv.exe" pip install --quiet --python $new --require-hashes --only-binary ":all:" -r "$tmp\requirements.txt"
 
     $agents = @("$env:MIGA_AGENTS" -split "[\s,]+" | Where-Object { $_ })
-    Run "Miga could not start. What was there before is still there" "$new\Scripts\python.exe" -m miga setup
+    Run "Miga could not start. What was there before is still there" "$new\Scripts\python.exe" -I -m miga setup
     $new = $null        # from here on it is the one in use
     if ($agents) { Run "Miga is running, but not every agent could be connected" "$here\bin\miga.exe" connect @agents }
   } catch {

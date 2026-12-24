@@ -3,11 +3,14 @@ import compileall
 import contextlib
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
 import sys
 import sysconfig
+import tempfile
+import time
 from pathlib import Path
 
 from . import agents, background, home, searxng
@@ -64,16 +67,23 @@ def compiled():
 
 
 def from_docker():
-    """The version before this one ran in Docker, from the same folder. It is stopped, so that this one can take its address. Returns two
-    functions: one deletes it for good, the other starts it again."""
+    """The version before this one ran in Docker. It is stopped, so that this one can take its address. Returns two functions: one deletes it
+    for good, the other starts it again."""
     file = home.HOME / "compose.yml"
-    if not file.exists() or not shutil.which("docker"):
+    if not shutil.which("docker"):
+        return lambda: None, lambda: None
+    if file.exists():
+        which = ("--project-directory", str(home.HOME), "-f", str(file))
+    elif "-" in background._run("docker", "ps", "--filter", "label=com.docker.compose.project=miga", "--format",
+                                '{{.Label "com.docker.compose.project.config_files"}}', check=False).stdout.split():
+        which = "-p", "miga"        # on Windows the file went through a pipe, and Docker writes down a dash
+    else:
         return lambda: None, lambda: None
 
     def compose(*command):
-        return background._run("docker", "compose", "--project-directory", str(home.HOME), "-f", str(file), *command, check=False, wait=120).returncode == 0
+        return background._run("docker", "compose", *which, *command, check=False, wait=120).returncode == 0
     if not compose("stop"):
-        print(f"! There is a Miga in Docker, which does not answer now. When it does, delete that one: docker compose -f {file} down --volumes --rmi all")
+        print(f"! There is a Miga in Docker, which does not answer now. When it does, delete that one: docker compose {shlex.join(which)} down --volumes --rmi all")
         return lambda: None, lambda: None
 
     def forget():
@@ -84,13 +94,62 @@ def from_docker():
     return forget, lambda: compose("start")
 
 
+def rehearse():
+    """Opens this version for a moment at another address, with SearXNG and all, while the one before it is still at work. If it does not work on
+    this computer, nothing has been touched."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    home.private(home.HOME)
+    with tempfile.TemporaryDirectory(prefix="tmp.", dir=home.HOME, ignore_cleanup_errors=True) as d, open(Path(d) / "said", "w+b") as said:
+        service = subprocess.Popen(background.miga("serve", "--watched"), stdin=subprocess.DEVNULL, stdout=said, stderr=said,
+                                   env={**os.environ, "MIGA_PORT": str(port), "MIGA_BIND": "127.0.0.1", "DATA_DIR": d},
+                                   creationflags=subprocess.CREATE_NO_WINDOW if background.WINDOWS else 0)
+        try:
+            end = time.monotonic() + 90
+            while not background.answers(f"http://127.0.0.1:{port}"):
+                if service.poll() is not None or time.monotonic() > end:
+                    said.seek(0)
+                    raise background.Problem(f"it does not work on this computer. What it says: {said.read().decode(errors='replace')[-1000:] or 'nothing'}")
+                time.sleep(0.1)
+        finally:
+            service.terminate()
+            try:
+                service.wait(15)
+            except subprocess.TimeoutExpired:
+                service.kill()
+                service.wait()
+
+
 def older():
-    """Deletes the other versions, except what is still open."""
+    """Deletes the other versions, except what is still open, and the downloads that somebody cut halfway."""
     here = Path(sys.prefix)
+    for cut in home.HOME.glob("tmp.*"):
+        if cut.stat().st_mtime < time.time() - 3600:
+            shutil.rmtree(cut, ignore_errors=True)
     if here.parent == home.APP:
-        for other in home.APP.iterdir():
-            if other != here and other.is_dir():
+        for other in [*home.APP.iterdir(), *home.SEARXNG.glob("[0-9a-f]*")]:
+            if other not in (here, home.SEARXNG / searxng.COMMIT) and other.is_dir():
                 shutil.rmtree(other, ignore_errors=True)
+
+
+def lean():
+    """Half of what comes with Python is for other things: drawing windows, building programs, installing packages. Only from the one that is ours."""
+    base, lib = Path(sys.base_prefix).resolve(), Path(os.__file__).resolve().parent
+    if home.HOME.resolve() not in base.parents:
+        return
+    unused = [base / "include", base / "libs", base / "share", base / "tcl", *base.glob("lib/*tcl*"), *base.glob("lib/tk*"), *base.glob("DLLs/t[ck]*"), *base.glob("DLLs/_tkinter*"),
+              *lib.glob("lib-dynload/_tkinter*"), *lib.glob("site-packages/pip*"), *(lib / name for name in ("ensurepip", "idlelib", "test", "tkinter", "turtledemo"))]
+    # On Linux there is a second copy of all of Python, for programs that carry it inside. If this process does not use it, none of ours does.
+    if sys.platform == "linux" and "libpython" not in Path("/proc/self/maps").read_text():
+        unused += base.glob("lib/libpython*")
+    for path in unused:
+        shutil.rmtree(path, ignore_errors=True) if path.is_dir() and not path.is_symlink() else _discard(path)
+
+
+def _discard(path):
+    with contextlib.suppress(OSError):
+        path.unlink()
 
 
 def works():
@@ -121,6 +180,7 @@ def setup():
             searxng.install()
         except searxng.Unavailable as e:
             raise background.Problem(f"SearXNG: {e}") from None
+    rehearse()
     old = before()
     if background.pid() is not None:
         background.stop()
@@ -139,7 +199,7 @@ def setup():
         background.unregister()
         if old:
             (home.APP / "current").write_text(str(old.parent.parent), encoding="utf-8")
-            background._run(str(old), "-m", "miga", "start", check=False, wait=90)
+            background._run(str(old), "-I", "-m", "miga", "start", check=False, wait=90)
         bring_back()
         raise
     command()
@@ -148,6 +208,7 @@ def setup():
     if note:
         print(f"! {note}")
     older()
+    lean()
     agents.renew(home.address())
 
 
@@ -157,18 +218,19 @@ OURS = ("app", "bin", "data", "log", "python", "searxng", "lock", "pid", ".env",
 def uninstall(force=False):
     # First, because what they had before is written here.
     if agents.touched() and not agents.disconnect(["all"]) and not force:
-        raise background.Problem("Miga is still here, because it holds what that agent had before. To delete it all the same: miga uninstall --force")
+        raise background.Problem(f"Miga is still here, because it holds what that agent had before. To delete it all the same: {home.typed()} uninstall --force")
     background.stop()
     background.unregister()
     # What is ours and not the whole folder: somebody may have pointed MIGA_HOME at one that holds other things.
+    ours = [*OURS, *(p.name for p in home.HOME.glob("tmp.*"))]
     if background.WINDOWS:      # nobody can delete the program that is running, so another one does it in a moment
-        names = ",".join(f"'{n}'" for n in OURS)
+        names = ",".join(f"'{n}'" for n in ours)
         delete = (f"Start-Sleep 2; foreach ($n in {names}) {{ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $env:MIGA_GONE $n) }}; "
                   "[IO.Directory]::Delete($env:MIGA_GONE)")
         subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", delete], env={**os.environ, "MIGA_GONE": str(home.HOME)}, cwd=Path.home(),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
     else:
-        for name in OURS:
+        for name in ours:
             path = home.HOME / name
             shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink(missing_ok=True)
         with contextlib.suppress(OSError):

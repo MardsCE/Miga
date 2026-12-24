@@ -275,6 +275,20 @@ refusal switches it off until the service is restarted. There is one request a m
 
 If X refuses, it is left alone for the time it asks for, or 6 hours, and every read says so. No login, CAPTCHA or block is worked around.
 
+## Installing and starting (`packaging/`, `miga/setup.py`, `background.py`, `agents.py`)
+Everything is in `~/.miga`, or in the folder that `MIGA_HOME` says, and only its owner can look into it.
+
+- **What it downloads, and from whom:** a list of packages and Miga itself from this repository's releases; [uv](https://docs.astral.sh/uv/) from its authors, which brings Python and
+  is deleted at the end; the packages from PyPI, already built, and only if each one has the digest written in that list; and SearXNG, [as told above](#searxng-migasearxngpy).
+- **What it writes outside its folder:** what starts it with your session (a systemd service of your user, a LaunchAgent, or an entry in your `Run` key on Windows), and the
+  settings of the agents that you ask to connect. It needs no administrator, and leaves alone the PATH and the Python that you had.
+- **If it falls, it is opened again:** by systemd or launchd and, on Windows or a Linux without systemd, by a small process of ours.
+- **An update cannot leave you without it.** Each version has a folder of its own. The new one is started first at another address, with its SearXNG, while the old one goes on
+  working. Only if it answers does it take its place, and if something fails after that, the old one is put back.
+- **It keeps only what it uses:** part of what comes with Python is for drawing windows, building programs or installing packages, and is deleted.
+- **What happens on each system is tested** with every change: the same program installs it on six kinds of machine, searches, reads, kills it, updates it, gives it an update that
+  does not work, uninstalls it, and looks at what is left ([installed.py](../tests/installed.py)).
+
 ## Security
 A model that reads text from the internet chooses the URLs, so:
 - It only connects to public addresses, checked on the connection itself and on every redirect. Never `localhost` or the
@@ -285,7 +299,7 @@ A model that reads text from the internet chooses the URLs, so:
 - There is no password. By default only this machine can reach it.
 
 **Privacy.** There are no accounts or keys, but searches are not anonymous: the search engines and the sites it reads see your
-IP address, like with a browser. Searches and pages stay on your disk until they expire; `./install.sh remove --data` deletes
+IP address, like with a browser. Searches and pages stay on your disk until they expire; `~/.miga/bin/miga uninstall` deletes
 them.
 
 ## HTTP API
