@@ -55,6 +55,13 @@ services:
           request_timeout: 4.0
           max_request_timeout: 10.0
 
+        # Only the ones that answer something. The one that cleans addresses is left out: it downloads its rules from a third party at every start,
+        # and going through them for each result took two thirds of the processor of a search.
+        plugins:
+          searx.plugins.hash_plugin.SXNGPlugin: {active: true}
+          searx.plugins.time_zone.SXNGPlugin: {active: true}
+          searx.plugins.unit_converter.SXNGPlugin: {active: true}
+
         engines:
           - name: yahoo
             disabled: false
