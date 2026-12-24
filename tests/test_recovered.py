@@ -3,6 +3,7 @@ import json
 import unittest
 
 from miga import declared
+from miga import extract as x
 from miga.extract import extract
 from tests.test_reader import PAGE, Base, reply
 
@@ -95,6 +96,33 @@ class Declared(unittest.TestCase):
             d = read(page(f"<article><h1>Ferry times</h1><p>{TALK}</p></article>", data(**thing)), "https://www.pellview.example/ferry-times")
             self.assertIn("1931", d["text"])
             self.assertNotIn("ZX-9", d["text"])
+
+
+class Dropped(unittest.TestCase):
+    """The text arrived, but the extraction kept only what was around it."""
+    NAMES = [("Wenna Tarrow", "Harbour master"), ("Cato Ingerly", "Ferry timetables"), ("Edda Vossberg", "Repairs and moorings"), ("Marlo Fennick", "Night watch"),
+             ("Hanne Olderby", "Visitors and museum"), ("Tam Sheldrake", "Charts and soundings"), ("Hadley Roake", "Ice patrol in the north"), ("Juno", "Chief of the cats")]
+    TEAM = "".join(f"<div><h2><a href=/p><span>{n}</span></a></h2><h2><a href=/p><span>{job}</span></a></h2></div>"
+                   f"<p><a href='mailto:x'>{n.split()[0]}.at.work@harbour.example</a></p>" for n, job in NAMES)
+    MENU = "<div id=bar><div>" + "".join(f"<p>{x}</p>" for x in ("TIDE CARDS", "WHO WE ARE", "OUR WORK", "FIELD NOTES", "GET INVOLVED", "GIVE")) + "</div></div>"
+
+    def test_the_names_of_a_team(self):
+        looks_like_a_forum = '<script>{"specs.installNewTipsAppService": true}</script>'
+        d = read(page(f"{self.MENU}<main>{self.TEAM}</main>{CODE * 2}{looks_like_a_forum}", title="Who works here"), "https://harbour.example/team")
+        for name, job in self.NAMES:
+            self.assertIn(name, d["text"])
+            self.assertIn(job, d["text"])
+        self.assertIsNone(d["doubt"])
+
+    def test_only_when_most_of_it_was_dropped_and_nothing_else_is_lost(self):
+        kept = "\n".join(f"{n}\n{job}\n{n.split()[0]}.at.work@harbour.example" for n, job in self.NAMES)
+        for name, text, main, all_of_it, expected in (
+                ("most was extracted", kept[:-80], kept, kept, None),
+                ("it does not have what was extracted", "The harbour opens at 6 and closes at 22, every day of the year. " * 5, kept, kept, None),
+                ("a part of what is missing", kept[:200] + "." * 60, kept, "x\n" * 600 + kept, kept),
+                ("without a main element, only if little was extracted", kept[:170], "", kept, kept)):
+            with self.subTest(name):
+                self.assertEqual(x._fuller(text, main, all_of_it), text if expected is None else expected)
 
 
 class InSearches(Base):

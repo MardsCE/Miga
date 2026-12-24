@@ -39,6 +39,7 @@ LONG = 100              # characters of a paragraph that is part of what the pag
 CUT = 0.4               # with less than this share of those paragraphs, it was the wrong element
 SHORT = 3000
 THIN = 0.3              # with less than this share of all the text, the page has few paragraphs: a list, a shop
+SOME = 400              # characters outside menus with which the main element of a page has content, even if they are only names
 
 # Trafilatura puts a backslash before whatever Markdown could misread, except in code and formulas. To an agent, which reads the text
 # as it comes, that turns my_table into another name.
@@ -132,7 +133,7 @@ def _html(body, url):
     if len(text) < 2 * CUT * len(" ".join(visible.split())):
         text = _recover(text, paragraphs, body, url, forum.is_forum(url, body))
     instead = doubt.not_the_page(title, text) if len(text) >= 80 else doubt.NEEDS_JS
-    labels = app and doubt.only_menus(text)
+    labels = app and doubt.only_menus(text) and len(_raw(body)[0]) < SOME
     if (labels or instead == doubt.NEEDS_JS) and (said := declared.text(_load(body), url)):
         return title, said, declared.CAVEAT
     if len(text) < 80:
@@ -180,11 +181,27 @@ def _share(paragraphs, text):
 def _recover(text, paragraphs, body, url, thread):
     """The text of a page when what was extracted is only a small part of it."""
     if (had := _share(paragraphs, text)) < CUT:
-        for other in (_around_paragraphs(body, url), _raw(body)):
+        for other in (_around_paragraphs(body, url), _raw(body)[1]):
             if _share(paragraphs, other) >= had + 0.2:
                 return other
-    if len(text) < SHORT and not (thread and len(text) >= 250) and len(raw := _raw(body)) > (max(1500, len(text) / THIN) if len(text) >= 250 else 2 * len(text)):
+    if len(text) >= SHORT or thread and len(text) >= 250:
+        return text
+    main, raw = _raw(body)
+    if len(raw) > (max(1500, len(text) / THIN) if len(text) >= 250 else 2 * len(text)):
         return raw
+    return _fuller(text, main, raw)
+
+
+def _fuller(text, main, raw):
+    """What the main element says, or the whole page if there is little, when most of it was dropped and it has what was extracted."""
+    letters = lambda s: re.sub(r"\W+", "", s).lower()       # noqa: E731
+
+    def share(lines, text):
+        lines, text = [letters(x) for x in lines.splitlines()], letters(text)
+        return sum(len(x) for x in lines if x in text) / max(1, sum(map(len, lines)))
+    for other, times in ((main, 1.5), (raw if len(text) < 1000 else "", 2)):
+        if len(other) >= max(SOME, times * len(text)) and share(other, text) < 0.5 <= share(text, other):
+            return other
     return text
 
 
@@ -214,10 +231,12 @@ def _around_paragraphs(body, url):
 
 
 def _raw(body):
-    """All the text outside menus. Home pages, listings and product sheets are not "articles", and this beats nothing."""
+    """All the text outside menus: that of the main element, and that of the page. Home pages, listings and product sheets are not
+    "articles", and this beats nothing."""
     tree = _load(body)
     _drop(tree, (*NOT_TEXT, "svg", "template"))
-    return "\n".join(t for t in (" ".join(x.split()) for x in tree.itertext()) if t)
+    mains = tree.xpath("//main | //*[@role='main']")
+    return ["\n".join(t for t in (" ".join(x.split()) for x in e.itertext()) if t) if e is not None else "" for e in (mains[0] if mains else None, tree)]
 
 
 def _as_written(text):
