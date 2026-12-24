@@ -9,7 +9,7 @@ warnings.filterwarnings("ignore", message="SOCKS support in urllib3")       # tr
 import trafilatura
 from lxml import etree, html
 
-from . import doubt, forum, papers
+from . import declared, doubt, forum, papers
 from .doubt import MENUS
 from .process import give_back
 
@@ -123,6 +123,7 @@ def _html(body, url):
     visible = " ".join(t for b in tree.xpath("//body") for t in _texts(b))
     paragraphs = [t for _, t in _paragraphs(tree)]
     _keep_data_tables(tree)
+    _without_declared(tree)
     # extract, not bare_extraction: the latter returns empty text when asked for Markdown.
     text = trafilatura.extract(tree, url=url, output_format="markdown", include_tables=True, include_comments=False) or ""
     if forum.is_forum(url, body):
@@ -130,17 +131,28 @@ def _html(body, url):
     text = _as_written(text)
     if len(text) < 2 * CUT * len(" ".join(visible.split())):
         text = _recover(text, paragraphs, body, url, forum.is_forum(url, body))
+    instead = doubt.not_the_page(title, text) if len(text) >= 80 else doubt.NEEDS_JS
+    labels = app and doubt.only_menus(text)
+    if (labels or instead == doubt.NEEDS_JS) and (said := declared.text(_load(body), url)):
+        return title, said, declared.CAVEAT
     if len(text) < 80:
         raise ValueError("page has no readable text without running JavaScript")
-    if instead := doubt.not_the_page(title, text):
+    if instead:
         raise ValueError(f"the site answered with {instead} instead of the page")
-    if app and doubt.only_menus(text):
+    if labels:
         return title, text, MENUS
     if paper and (warning := papers.only_abstract(text, url, paper.get("citation_pdf_url"))):
         return title, text, warning
     if doubt.preview(text, visible):
         return title, text, PREVIEW
     return title, text, None
+
+
+def _without_declared(tree):
+    """When it finds little text, trafilatura takes the one that the page declares in JSON-LD and does not say so. No visitor sees that text:
+    it is up to `declared` to use it, with a warning. All it needs from there is whether the page is a thread."""
+    for s in tree.iterfind(".//script[@type='application/ld+json']"):
+        s.text = '"@type": "DiscussionForumPosting"' if "DiscussionForumPosting" in (s.text or "") else ""
 
 
 def _paragraphs(tree):

@@ -7,6 +7,7 @@ from collections import Counter
 
 MENUS = "Only menus or labels arrived. The content of this page probably needs JavaScript, which is not run here."
 LONGEST = 2500          # characters; these pages are short, so anything longer is taken at its word
+NEEDS_JS = "a notice that it needs JavaScript"
 LEFT = 90               # characters of real sentences that make it a page after all
 
 REASONS = [(why, re.compile(re.sub(r"\n\s*", "", words), re.I)) for why, words in [
@@ -23,7 +24,7 @@ REASONS = [(why, re.compile(re.sub(r"\n\s*", "", words), re.I)) for why, words i
     ("a login form", r"""^#+\W*(sign|log) ?in\W*$|(sign|log) ?in to (continue|your|view|see|access)|to continue to \w+|forg[eo]t\w* (your )?(password|user ?name|email)
         |send my (password|user ?name)|not your computer|private browsing window|you must (be logged|log|sign) ?in|(enter|just enter) your (user ?name|e-?mail)
         |^#+\W*(inicia(r)? sesión|connexion|anmelden|iniciar sessão)\W*$|(olvid|esquec)\w+ (tu|su|la|a) (contraseña|senha)"""),
-    ("a notice that it needs JavaScript", r"""(enable|requires?|needs?|without|activ\w+|habilit\w+|turn on) java ?script|javascript (is |must be )?(required|disabled|enabled|not enabled|to)
+    (NEEDS_JS, r"""(enable|requires?|needs?|without|activ\w+|habilit\w+|turn on) java ?script|javascript (is |must be )?(required|disabled|enabled|not enabled|to)
         |(couldn|could not|didn|failed)\W*t? ?(to )?load|disable any ad ?blockers?|browser (extension|settings)|(update|upgrade) your browser|unsupported browser
         |^\W*(loading|please wait|cargando|chargement|загружается|загрузка|加载中|読み込み中)\W*$"""),
     ("a \u201cpage not found\u201d", r"""(page|article|file|content|story|product|video|link)s? (you\W{1,3}\w+ looking for|(was |is |could |can)?(not|n'?t) (be )?(found|exist|available)

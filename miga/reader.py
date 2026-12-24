@@ -22,7 +22,7 @@ import httpcore
 import httpx
 from h2.exceptions import H2Error
 
-from . import papers, social
+from . import declared, papers, social
 from .doubt import MENUS
 from .passages import best, cost, gist, repeats
 from .process import NotParsed, extract
@@ -45,7 +45,7 @@ DOWNLOAD_S, EXTRACT_S = 10.0, 10.0
 MAX_HTML, MAX_PDF = 3_000_000, 25_000_000
 PER_SITE = 2
 ARCHIVED_TTL_S = 3600
-READER = 5                  # raise it when pages are read differently, so that those kept by an older version are read again
+READER = 6                  # raise it when pages are read differently, so that those kept by an older version are read again
 SPARE = 3                   # a search downloads one page ahead for every 3 it wants: the slowest one no longer decides how long it takes
 # How much longer a search waits for the rest once it has 1, 2, 3... pages: this many times what those took, and at least these seconds. The first ones
 # bring nearly everything: in 160 recorded searches the snippets had 59 answers; with one page there were 69, with two 74, and with all of them 76.
@@ -265,7 +265,7 @@ class Reader:
         try:
             d = await (self._post(special, patience) if special else self._document(url))
             if not special:
-                await self._knocked(url)
+                await self._knocked(url, d["doubt"] if d["doubt"] == declared.CAVEAT else None)
         except Failure as e:
             self.counts["failed"] += 1
             if not special:
@@ -426,7 +426,7 @@ class Reader:
             done, _ = await asyncio.wait(running, timeout=left, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
                 r = running.pop(t)
-                if t.exception() is None and (d := t.result()) and d.get("doubt") != MENUS:
+                if t.exception() is None and (d := t.result()) and d.get("doubt") not in (MENUS, declared.CAVEAT):
                     read.append((r, d))
                 else:
                     failed += 1
