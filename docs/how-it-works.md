@@ -67,6 +67,11 @@ pinned by digest; after updating it, run the probe again.
 4. **Fall back**, only with `MIGA_ARCHIVE=1`, to the Internet Archive when a page is blocked or gone, and say so, with the date of
    the copy. It is off by default because it tells a third party what is being read. It takes several seconds, so it never
    happens while searching. URLs with a query string are never sent there, because they may carry private data.
+5. **Draw** (`browser.py`), only with `MIGA_BROWSER=1` and where Miga runs without Docker, the pages that arrive empty or nearly so without JavaScript, with the
+   Chrome, Edge or Brave of the machine; instead of `1`, the path of another one. Nothing is downloaded for it and your own browser is not touched: it is another process, without a window, with an empty
+   profile that is deleted. The page has no network: Miga downloads each file it asks for with the same rules as any page, so private addresses and Reddit stay out of reach. It takes 4 to
+   12 seconds and 350 to 600 MB while it draws, and closes after 30 seconds without use, so it never happens while searching. It says that it is a program, and a site that refuses
+   programs refuses it too. When little text comes even so, the answer says that it may not be the whole page. [What it gets](../evals/README.md#pages-that-need-javascript).
 
 A search that reads pages wants 6 of the first results and downloads 8 at once, so that one that fails or is slow already has a substitute. It does not wait
 for all of them, because the first ones bring nearly everything. In 160 recorded searches with a known answer, 100 of them single steps of a longer question:

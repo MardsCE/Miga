@@ -180,6 +180,8 @@ class Only(Drawn):
         self.pages["https://app.example/"] = DRAWS
         with self.assertRaisesRegex(r.Failure, "without running JavaScript. In a browser: MIGA_BROWSER says /none"):
             await self.reader(self.answer, browser="/none").page("https://app.example/")
+        with self.assertRaisesRegex(r.Failure, "In a browser: .* could not be used; MIGA_BROWSER"):         # another program
+            await self.reader(self.answer, browser=sys.executable).page("https://app.example/")
 
     async def test_where_it_is_looked_for(self):
         with tempfile.TemporaryDirectory() as d:
@@ -278,11 +280,14 @@ class Isolated(Drawn):
         self.pages["https://app.example/"] = DRAWS
         rd = self.with_browser()
         rd.browser.rest = 0.2
+        before = set(os.listdir(tempfile.gettempdir()))
         await rd.page("https://app.example/")
         chrome = rd.browser.chrome
         self.assertTrue(alive(chrome.process.pid))
         self.assertTrue(await gone(lambda: rd.browser.chrome or Path(chrome.profile).exists()))
         self.assertIsNotNone(chrome.process.poll())
+        if sys.platform == "linux":
+            self.assertFalse([x for x in set(os.listdir(tempfile.gettempdir())) - before if "hrome" in x])
         await rd.page("https://app.example/", fresh=True)          # and it opens again
 
     async def test_it_ends_when_miga_dies_without_warning(self):

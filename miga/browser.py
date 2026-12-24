@@ -119,6 +119,8 @@ class Chrome:
         flags = [*FLAGS, f"--user-data-dir={self.profile}"]
         # With its home in the profile too: it left files in the user's, and there is no reason for it to know what is in our environment.
         env = {k: v for k, v in os.environ.items() if k.upper() in ENVIRONMENT} | {"HOME": self.profile}
+        if sys.platform == "linux":         # its temporary files too; on macOS the path of a socket in there could be too long
+            env["TMPDIR"] = self.profile
         quiet = {"env": env, **dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)}
         try:
             if sys.platform == "win32":
@@ -220,8 +222,7 @@ class Browser:
                 self.alarm.cancel()
             try:
                 if not self.chrome:
-                    async with asyncio.timeout(START_S):
-                        await self._start()
+                    await self._start()
                 async with asyncio.timeout(PAGE_S), self.network() as ask:
                     return await self._draw(url, ask)
             except TimeoutError:
@@ -235,8 +236,14 @@ class Browser:
                 self.alarm = asyncio.get_running_loop().call_later(self.rest, lambda: asyncio.ensure_future(self.close()))
 
     async def _start(self):
-        self.chrome = await asyncio.to_thread(Chrome, installed(self.setting), self._event, asyncio.get_running_loop())
-        self.agent = (await self.chrome.tell("Browser.getVersion"))["userAgent"]
+        program = installed(self.setting)
+        self.chrome = await asyncio.to_thread(Chrome, program, self._event, asyncio.get_running_loop())
+        try:
+            async with asyncio.timeout(START_S):
+                self.agent = (await self.chrome.tell("Browser.getVersion"))["userAgent"]
+        except (Trouble, TimeoutError):
+            await self._stop()
+            raise Trouble(f"{program} could not be used; MIGA_BROWSER can name another one, not from Snap or Flatpak") from None
 
     async def _stop(self):
         if chrome := self.chrome:

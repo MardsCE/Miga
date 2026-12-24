@@ -177,3 +177,18 @@ Each one is in [papers.json](papers.json). What to know before quoting this:
 The arXiv part compared the words of five letters or more in the PDF with those in the web version, in 16 papers drawn at random (2003.08618, 2106.01420,
 2202.01991, 2211.01961, 2305.02227, 2310.03040, 2401.04787, 2404.08708, 2408.00751, 2412.05883, 2503.01045, 2506.05211, 2510.08621, 2602.00944,
 2605.01546, 2609.08363). Three had no web version; in the other 13, 95 to 99% of the words were there.
+
+## Pages that need JavaScript
+What `MIGA_BROWSER=1` changes, on pages chosen before looking at any result, in English and Spanish, on 24 December 2026. The rules were adjusted with the first 40, so the 14 fresh ones are the
+fairer test, and they are few.
+
+| | 40 pages, without | with | 14 fresh pages, without | with |
+|---|---|---|---|---|
+| the content | 4 | **21** | 3 | **7** |
+| a part of it | 1 | 4 | 1 | 1 |
+| an error that says why | 23 | 8 | 9 | 5 |
+| not the page, with a warning | 2 | 6 | 1 | 1 |
+| not the page, and no warning | 10 | **1** | 0 | 0 |
+
+Every verdict is in [javascript_pages.json](javascript_pages.json). They were given by the same model that wrote the code, knowing which was which. Most of the errors that remain are of sites that refuse programs, with a browser or without it.
+Of 20 ordinary pages, one more was read whole, one went from an error to useless text with a warning, and two that were short but whole took 5 to 7 seconds more.
