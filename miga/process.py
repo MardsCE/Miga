@@ -1,0 +1,128 @@
+"""What a process that parses pages does, and what keeps it within bounds on each system:
+
+|                                    | Linux                                     | macOS                                  | Windows         |
+|---|---|---|---|
+| it cannot take all the memory      | RLIMIT_AS                                 | the same, but only since macOS 12      | a job object    |
+| a page that hangs is cut           | the service kills the process             | the same                               | the same        |
+| the service was killed: it ends    | its pipe closes; while it parses, SIGALRM | the same                               | a job object    |
+
+On Windows the processes share nothing, so each one pays for what this module imports: nothing heavy belongs here.
+"""
+import contextlib
+import ctypes
+import functools
+import signal
+import struct
+import sys
+
+# The hardest pages that can be read in time needed 460 MB. With four processes, it adds up to the 3 GB that the container allows.
+MEMORY = 768 << 20
+LATE_S = 5              # how long after its time was up a page that hangs is cut if there is no service left to do it
+
+JOB_LIMITS = 9          # JobObjectExtendedLimitInformation
+PROCESS_MEMORY, NO_CRASH_DIALOG, KILL_ON_CLOSE = 0x100, 0x400, 0x2000
+
+
+class NotParsed(Exception):
+    """The page could not be parsed; the message says why."""
+
+
+def extract(*page):
+    from .extract import extract
+    return extract(*page)
+
+
+def job_limits(flags, memory=0):
+    """A JOBOBJECT_EXTENDED_LIMIT_INFORMATION with only these two fields."""
+    return struct.pack("16xI92xQ24x", flags, memory)
+
+
+def join_job(flags, memory=0):
+    """Windows: puts this process, and those it starts from now on, in a new group with these limits. The group lasts as long as this process:
+    nobody else has the handle, which is left open on purpose."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    job, me, limits = ctypes.c_void_p(kernel.CreateJobObjectW(None, None)), ctypes.c_void_p(kernel.GetCurrentProcess()), job_limits(flags, memory)
+    if not (job and kernel.SetInformationJobObject(job, JOB_LIMITS, limits, len(limits)) and kernel.AssignProcessToJobObject(job, me)):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+@functools.cache
+def take_along():
+    """Windows: every process that this one starts from now on ends with it, even when it is killed. On the other systems, see `serve`."""
+    if sys.platform == "win32":
+        join_job(KILL_ON_CLOSE)
+
+
+def limit_memory():
+    if sys.platform == "win32":
+        return join_job(PROCESS_MEMORY | NO_CRASH_DIALOG, MEMORY)
+    import resource
+    limit = MEMORY + (reserved(resource) if sys.platform == "darwin" else 0)
+    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+
+def reserved(resource):
+    """macOS counts all the addresses a process has reserved, some 400 GB on Apple silicon before it does anything, and refuses a limit below that.
+    So the limits it refuses tell how much it is, to the next 16 MB. Before macOS 12 it accepts any, and then does not apply it."""
+    size, step = 0, 1 << 47
+    hard = resource.getrlimit(resource.RLIMIT_AS)[1]
+    while step >= 16 << 20:
+        try:
+            resource.setrlimit(resource.RLIMIT_AS, (size + step, hard))
+        except ValueError:
+            size += step
+        step >>= 1
+    return size + 2 * step
+
+
+def _returner():
+    try:
+        if sys.platform == "win32":
+            return ctypes.CDLL("ucrtbase")._heapmin
+        if sys.platform == "darwin":
+            relieve = ctypes.CDLL(None).malloc_zone_pressure_relief
+            relieve.argtypes, relieve.restype = (ctypes.c_void_p, ctypes.c_size_t), ctypes.c_size_t
+            return lambda: relieve(None, 0)
+        trim = ctypes.CDLL("libc.so.6").malloc_trim
+        return lambda: trim(0)
+    except (OSError, AttributeError):       # another C library
+        return lambda: None
+
+
+_return = _returner()
+
+
+def give_back():
+    """Returns to the system the memory that is no longer used. Without this, a large page is paid for until the process ends."""
+    _return()
+
+
+def serve(pipe):
+    """Parses the pages that come through the pipe, one after another, until the other end closes."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)        # Ctrl+C reaches everything in the terminal, and it is for the service to decide
+    limit_memory()
+    from . import extract       # noqa: F401
+    with contextlib.suppress(EOFError, OSError):        # the service is gone
+        pipe.send("ready")
+        while True:
+            pipe.send(_answer(*pipe.recv()))        # with no name for the page, which would be kept until the next one
+
+
+def _answer(timeout, fn, args):
+    """(True, what fn returns) or (False, the exception)."""
+    _cut_after(timeout + LATE_S)
+    try:
+        return True, fn(*args)
+    except ValueError as e:
+        return False, ValueError(str(e))
+    except Exception as e:      # only its name: to receive the rest, the service would have to load the parser it comes from
+        return False, NotParsed(type(e).__name__)
+    finally:
+        _cut_after(0)
+
+
+def _cut_after(seconds):
+    """Nothing in Python runs while a parser hangs, so it is the system that ends this process then, in case the service no longer can."""
+    if hasattr(signal, "setitimer"):        # on Windows there is no need: see `take_along`
+        signal.setitimer(signal.ITIMER_REAL, seconds)

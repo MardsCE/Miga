@@ -23,6 +23,11 @@ evals/rivals.sh && evals/rivals.sh remove
 evals/cost.py weight && evals/cost.py search 40 && evals/cost.py score
 ```
 
+**What do the processes that parse pages cost on this computer?** In time and in memory, on Linux, macOS or Windows, with invented pages:
+```bash
+uv run python -m evals.processes
+```
+
 **Is the answer in what a search brings, and do agents answer better with it?**
 
 ```bash

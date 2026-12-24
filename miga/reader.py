@@ -25,7 +25,8 @@ from h2.exceptions import H2Error
 from . import papers, social
 from .doubt import MENUS
 from .passages import best, cost, gist, repeats
-from .workers import Workers, extract
+from .process import NotParsed, extract
+from .workers import MOST, Workers
 
 # It says what it is. CONTACT (a URL or email) is optional; Wikimedia asks automated clients for one.
 CONTACT = os.environ.get("CONTACT", "").strip()
@@ -229,7 +230,7 @@ class Reader:
         self.cache, self.http, self.archive, self.reddit = cache, http or client(), archive, reddit
         self.reddit_off = REDDIT_OFF
         self.http.event_hooks = {"request": [self._keep_out_of_reddit]}     # runs before every request, redirects included
-        self.workers = Workers(workers or min(4, os.cpu_count() or 1))
+        self.workers = Workers(workers or min(MOST, os.cpu_count() or 1))
         self.sites = weakref.WeakValueDictionary()
         self.turns = Turns(cache)
         self.closed = {}                # host -> [how sure we are that it turns us away, from 0 to 4; until when searches skip it]
@@ -394,7 +395,7 @@ class Reader:
         except ValueError as e:
             raise Failure(str(e)[:200], archivable=True) from None
         except Exception as e:
-            raise Failure(f"page could not be extracted: {type(e).__name__}") from None
+            raise Failure(f"page could not be extracted: {e if isinstance(e, NotParsed) else type(e).__name__}") from None
 
     async def read(self, url, query="", max_chars=None, offset=0, fresh=False):
         """A window of the page or, given a `query`, its most relevant passages. Raises Failure."""

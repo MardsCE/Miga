@@ -175,6 +175,7 @@ class Turns(Base):
         rd = self.site()
         results = [{"url": LINK}, {"url": LINK.replace("abc123", "other1")}, {"url": POST_ON_X},
                    {"url": "https://www.reddit.com/user/ana/"}, {"url": "https://example.org/perceptron"}]
+        await rd.workers.warm()
         info = await rd.add_passages("leaking hull perceptron", results)
         self.assertEqual(sorted(map(urllib.parse.unquote, self.asked)), ["https://embed.reddit.com/r/boats/comments/abc123/", "https://example.org/perceptron"])
         self.assertEqual(info["read"], 2)

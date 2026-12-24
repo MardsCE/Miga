@@ -32,6 +32,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
         t = asyncio.create_task(server.serve([s]))
         while not server.started:
             await asyncio.sleep(0.02)
+        await service.reader.workers.warm()         # on Windows they take a while to open, and a search does not wait long for its pages
 
         async def stop():
             server.should_exit = True

@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 import h2.exceptions
@@ -17,6 +18,7 @@ from miga import extract as x
 from miga import passages as p
 from miga import reader as r
 from miga.search import Cache
+from tests.processes import hang, slow
 
 PARAGRAPH = "<p>" + "The perceptron was introduced by Frank Rosenblatt in 1957 at Cornell. " * 6 + "</p>"
 PAGE = f"<html><head><title>Perceptron</title></head><body><nav><a href=/a>Jump to menu</a></nav><article><h1>Perceptron</h1>{PARAGRAPH}</article></body></html>"
@@ -39,15 +41,6 @@ def reply(content, status=200, kind="text/html", **headers):
 def reader(answer, **k):
     http = httpx.AsyncClient(transport=httpx.MockTransport(answer), follow_redirects=True)
     return r.Reader(Cache(":memory:", "pages", 3600), http, **k)
-
-
-def hang(*a):
-    time.sleep(60)
-
-
-def slow(*a):
-    time.sleep(0.7)
-    return x.extract(*a)
 
 
 class Base(unittest.IsolatedAsyncioTestCase):
@@ -264,6 +257,7 @@ class Limits(Base):
             return reply(PAGE) if q.url.host == "good.test" else reply("no", 404)
         results = [{"url": f"https://{h}.test/"} for h in ("slow", "broken", "good")]
         rd = self.reader(answer)
+        await rd.workers.warm()
         t = time.monotonic()
         c = await rd.add_passages("who introduced the perceptron", results, deadline=2.5)
         self.assertLess(time.monotonic() - t, 4)
@@ -400,23 +394,17 @@ class Limits(Base):
         self.assertEqual((await rd.add_passages("perceptron", results()))["read"], 1)
 
     async def test_pages_dropped_while_they_answer_leave_nothing_behind(self):
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(2))
         workers = r.Workers(1)
-        await workers.warm()
-        before = threading.active_count()
+        self.addCleanup(workers.close)
         for i in range(40):         # an answer too big to be sent in one go, dropped a little later each time
             await workers.run(abs, 0, timeout=10)
             call = asyncio.create_task(workers.run(operator.mul, "x", 1_000_000, timeout=10))
             await asyncio.sleep(i / 20_000)
             call.cancel()
             await asyncio.gather(call, return_exceptions=True)
-        await workers.warm()
-        for _ in range(100):
-            if threading.active_count() <= before:
-                break
-            await asyncio.sleep(.05)
-        left = threading.active_count() - before
-        workers.close()
-        self.assertLessEqual(left, 0)
+        both = threading.Barrier(2, timeout=5)          # they only meet if neither is still waiting for an answer
+        await asyncio.gather(asyncio.to_thread(both.wait), asyncio.to_thread(both.wait))
 
 
 class Hidden(unittest.TestCase):

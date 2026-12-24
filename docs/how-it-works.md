@@ -91,7 +91,8 @@ refusal (after the second, if it only needs JavaScript), and for 24 if it is sti
 Pages are cached for up to 6 h (`fresh` skips the cache).
 
 The processes that parse pages are most of what the service weighs. When nobody has read anything for a minute they are closed, and they open again
-while the engines answer or the page downloads, so the wait is not noticed.
+while the engines answer or the page downloads, so the wait is not noticed. On Linux, macOS and Windows alike, a page has 10 seconds and 768 MB (on a Mac, from
+macOS 12), one that hangs or breaks its process harms no other, and none of those processes is left behind if the service is killed.
 
 It does not consult `robots.txt`: it opens single pages that somebody asked for, it does not crawl.
 
