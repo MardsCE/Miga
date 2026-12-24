@@ -1,0 +1,27 @@
+# Without Docker, on the three systems. While it is being written, on its own branch only.
+name: without docker
+on:
+  push:
+    branches: [no-docker]
+permissions:
+  contents: read
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "0"       # as on anybody's computer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1     # v7.0.1
+      - run: python3 -m pip install --quiet --break-system-packages uv==0.12.3 || python -m pip install --quiet uv==0.12.3
+        shell: bash
+      - run: uv sync --locked --extra searxng
+      - run: uv run --no-sync python -X dev -m unittest discover -t . tests
