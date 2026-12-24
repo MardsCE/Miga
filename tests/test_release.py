@@ -25,3 +25,7 @@ class Release(unittest.TestCase):
 
     def test_compose_needs_no_other_file(self):
         self.assertNotRegex(read("compose.yml"), r"(?m)^\s*(build|env_file|file):|- \./")
+
+    def test_searxng_keeps_its_notes_in_memory(self):
+        """On a busy disk every one of them took so long that the engines ran out of time."""
+        self.assertIn("    tmpfs: [/tmp]\n", read("compose.yml").partition("  searxng:\n")[2])

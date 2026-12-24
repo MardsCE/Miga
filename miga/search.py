@@ -173,6 +173,8 @@ class Cache:
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=10)
         self.lock = threading.Lock()
         self.db.execute("PRAGMA journal_mode=WAL")
+        # Without waiting for the disk at each write, which on a busy one held up every search. A power cut may lose the last ones, nothing else.
+        self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.execute(f"CREATE TABLE IF NOT EXISTS {table} (k TEXT PRIMARY KEY, expires REAL, v TEXT)")
 
     def close(self):
