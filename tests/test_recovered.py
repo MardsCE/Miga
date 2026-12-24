@@ -1,6 +1,7 @@
 """What can be recovered from the HTML that arrives when the text of the page does not, and when to say that something is missing. Every page is invented."""
 import json
 import unittest
+from unittest import mock
 
 from miga import extract as x
 from miga.doubt import DECLARED, FRAMED
@@ -248,6 +249,13 @@ class Shell(unittest.TestCase):
         for body in (self.NOTE, f"<article><h1>Regatta 2026</h1>{self.NOTE}</article>{comments}", f"<main>{self.NOTE * 7}</main>{CODE}",
                      f"<main>{self.NOTE}</main>{CODE}" + "".join(f"<footer>{x}</footer>" for x in ("Harbour offices, open from 6 to 22 " * 5,) * 4)):
             self.assertIsNone(self.doubt(body), body[:80])
+
+
+class OddDates(unittest.TestCase):
+    def test_a_date_that_nobody_can_read_does_not_lose_the_page(self):
+        with mock.patch.object(x.trafilatura, "extract_metadata", side_effect=ValueError("offset must be a timedelta")):
+            d = x.extract(PAGE.encode() if isinstance(PAGE, str) else PAGE, "text/html", "https://x.test/a")
+        self.assertTrue(d["title"] and d["text"])
 
 
 class InSearches(Base):

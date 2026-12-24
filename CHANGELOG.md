@@ -14,6 +14,9 @@ stops the version that ran in Docker, keeps your settings, and deletes that vers
 - It also looks for fragments of words when it chooses what to bring of a page, so it finds an answer written in another form or in a similar language. In 1,185 questions with
   a known answer, the text it sends had it in 870 instead of 743, with the same tokens. In 56 searches that agents had really made nothing changed. [How it was measured](https://github.com/MardsCE/Miga/blob/v0.3.0/docs/how-it-works.md#when-the-page-says-it-in-other-words).
 - The first searches after a start no longer lose engines while the disk is busy.
+- Pages that need JavaScript often say in their code what they are about: the description of a video, the text of a post. Now that arrives, with a warning that it is only that.
+- It reads the PDF that a page shows inside, or says where it is, and brings lists of names that were left out before.
+- It warns when a page brought very little text for the code it has, or when what matters in it is an image.
 
 **Safer**
 - What parses the pages gives up its permissions before it receives one, also in Docker. If a page took it over, it could not write files or start programs on any system, nor read your

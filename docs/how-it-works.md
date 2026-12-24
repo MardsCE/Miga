@@ -218,15 +218,16 @@ Measured on [WCXB](https://github.com/Murrough-Foley/web-content-extraction-benc
 | | arrived with less than 30% of its text and no warning | less than 50% |
 |---|---|---|
 | 1,320 pages used to write it | 55 → 25 | 113 → 70 |
-| 437 pages kept apart | 9 → 4 | 22 → 14 |
+| 324 pages kept apart | 4 → 2 | 14 → 10 |
 
-On the pages kept apart, precision and recall together (F1) stay the same, 0.875: what is recovered brings along some text that does not belong,
-mostly in shops. A first version also took comments for missing text; those pages showed it, so they were looked at twice. It adds 5 ms per page.
+On the pages kept apart, precision and recall together (F1) stay the same, 0.90: what is recovered brings along some text that does not belong,
+mostly in shops. A first version also took comments for missing text; those pages showed it, so they were looked at twice. It adds 5 ms per page. Until version 0.2.0 this
+table said 437, because 139 pages of the data set are in its two groups; so did the one of forums below, by one page.
 
 Short texts are compared too, because a list of names has no long paragraphs. When the main element of the page says at least half as much again and most
 of it was dropped, all of it is returned, as plain text; or the whole page, if hardly anything had been extracted. Of the 1,497 pages used to write it, 25
-changed: counting what arrives and what does not belong (F1), 21 are better, 3 worse and 1 the same. Those kept apart were opened at the end. 139 of
-the 511 are also in the first group, so only the other 372 count: 8 changed, 5 for the better and 3 for the worse, all three with the same text as before
+changed: counting what arrives and what does not belong (F1), 21 are better, 3 worse and 1 the same. Of the 372 kept
+apart, which were opened at the end, 8 changed, 5 for the better and 3 for the worse, all three with the same text as before
 plus what surrounds it. In all 372, 93.8% of the text arrives instead of 92.8%, and F1 goes from 0.900 to 0.904.
 
 A page is cut at 3 MB, and the answer says so, except when its main element had ended before the cut: what is missing is then code or a footer.
@@ -242,7 +243,7 @@ rule was written looking only at the first group; the last detail, keeping the e
 | | text that arrives, before → now | of what arrives, how much belongs |
 |---|---|---|
 | 113 forum pages (development) | 74.5% → 85.5% | 78.1% → 74.5% |
-| 51 forum pages (check) | 75.0% → 94.1% | 84.8% → 82.3% |
+| 50 forum pages (check) | 76.5% → 96.0% | 84.9% → 82.4% |
 | 1,844 other pages | no change | no change |
 
 Only the page asked for is read, not the rest of a long thread, and StackOverflow and some large forums refuse programs.

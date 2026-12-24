@@ -124,7 +124,10 @@ def _html(body, url):
         return paper
     paper = papers.tags(tree)
     # Only the title is used. An extensive search for the date took a sixth of the time, and 40 MB per process to know the months in every language.
-    meta = trafilatura.extract_metadata(tree, default_url=url, extensive=False)
+    try:
+        meta = trafilatura.extract_metadata(tree, default_url=url, extensive=False)
+    except Exception:       # it stops at some dates, which are of no use here
+        meta = None
     title = (meta and meta.title) or " ".join((tree.findtext(".//title") or "").split())
     scripts = tree.xpath("//script")
     app = sum(len(s.text or "") for s in scripts) > APP_CODE or sum(s.get("src") is not None for s in scripts) >= APP_FILES
