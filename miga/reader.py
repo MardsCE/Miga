@@ -4,6 +4,7 @@ URLs come from a model or from other people's pages, so every connection goes th
 public addresses only, redirects included. Extraction runs in separate processes with time and memory limits.
 """
 import asyncio
+import contextlib
 import functools
 import ipaddress
 import math
@@ -23,7 +24,7 @@ import httpx
 from h2.exceptions import H2Error
 
 from . import papers, social
-from .doubt import MENUS
+from .doubt import DECLARED, FRAMED, MENUS
 from .passages import best, cost, gist, repeats
 from .process import NotParsed, extract
 from .workers import MOST, Workers
@@ -45,7 +46,7 @@ DOWNLOAD_S, EXTRACT_S = 10.0, 10.0
 MAX_HTML, MAX_PDF = 3_000_000, 25_000_000
 PER_SITE = 2
 ARCHIVED_TTL_S = 3600
-READER = 5                  # raise it when pages are read differently, so that those kept by an older version are read again
+READER = 6                  # raise it when pages are read differently, so that those kept by an older version are read again
 SPARE = 3                   # a search downloads one page ahead for every 3 it wants: the slowest one no longer decides how long it takes
 # How much longer a search waits for the rest once it has 1, 2, 3... pages: this many times what those took, and at least these seconds. The first ones
 # bring nearly everything: in 160 recorded searches the snippets had 59 answers; with one page there were 69, with two 74, and with all of them 76.
@@ -265,7 +266,7 @@ class Reader:
         try:
             d = await (self._post(special, patience) if special else self._document(url))
             if not special:
-                await self._knocked(url)
+                await self._knocked(url, d["doubt"] if d["doubt"] == DECLARED else None)
         except Failure as e:
             self.counts["failed"] += 1
             if not special:
@@ -319,7 +320,7 @@ class Reader:
         return known["allowed"]
 
     async def _document(self, url):
-        """The address itself, except for a PDF of arXiv that has a complete web version."""
+        """The address itself, except for a PDF of arXiv that has a complete web version, or one that is inside a page."""
         if web := papers.web_version(url):
             try:
                 d = await self._attempt(web)
@@ -329,7 +330,12 @@ class Reader:
                 raise
             except Failure:
                 pass
-        return await self._attempt(url)
+        d = await self._attempt(url)
+        if (d["doubt"] or "").startswith(FRAMED) and urlsplit(url).path.lower().endswith(".pdf"):
+            with contextlib.suppress(Failure):
+                pdf = await self._attempt(d["doubt"].removeprefix(FRAMED))
+                return pdf if pdf["type"] == "pdf" else d
+        return d
 
     async def _attempt(self, url, parse=None):
         try:
@@ -353,11 +359,11 @@ class Reader:
                 raise Failure("too many redirects") from None
             except (httpx.HTTPError, httpx.InvalidURL) as e:
                 raise Failure(f"connection failed: {type(e).__name__}", archivable=True) from None
-        d = await self._extract(parse, body) if parse else await self._extract(extract, body, kind, final)
+        d = await self._extract(parse, body) if parse else await self._extract(extract, body, kind, final, cut)
         if d["type"] == "html" and not d["doubt"]:
             d["doubt"] = papers.after_doi(url, body, d["text"], final)
         return {"url": url, "final_url": final, "title": d["title"], "content": d["text"], "type": d["type"], "via": "http",
-                "fetched_at": int(time.time()), "truncated": d["truncated"] or cut, "doubt": d["doubt"]}
+                "fetched_at": int(time.time()), "truncated": d["truncated"] or bool(parse and cut), "doubt": d["doubt"]}
 
     async def _download(self, url):
         async with self.http.stream("GET", url) as r:
@@ -426,7 +432,7 @@ class Reader:
             done, _ = await asyncio.wait(running, timeout=left, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
                 r = running.pop(t)
-                if t.exception() is None and (d := t.result()) and d.get("doubt") != MENUS:
+                if t.exception() is None and (d := t.result()) and d.get("doubt") not in (MENUS, DECLARED):
                     read.append((r, d))
                 else:
                     failed += 1

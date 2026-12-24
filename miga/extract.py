@@ -4,13 +4,14 @@ import json
 import re
 import warnings
 from collections import Counter
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 warnings.filterwarnings("ignore", message="SOCKS support in urllib3")       # trafilatura can download pages too; here it never does
 import trafilatura
 from lxml import etree, html
 
-from . import doubt, forum, papers
-from .doubt import MENUS
+from . import declared, doubt, forum, papers
+from .doubt import DECLARED, FRAMED, MENUS
 from .process import give_back
 
 MAX_TEXT = 500_000
@@ -19,6 +20,11 @@ MAX_PDF_PAGES = 200
 # With this much code and hardly any text, the content was meant to arrive later.
 APP_CODE = 20_000       # characters of inline scripts
 APP_FILES = 5           # script files
+LITTLE = 1500           # characters: with more text than this, an image or a PDF is not what the page is about
+PICTURE = "The content of this page seems to be an image, which is not read here: what comes first is only its title and its description."
+VISIBLE = 600           # characters of the whole page, menus included; twice that if it asks for JavaScript. No ordinary page with so much code had so few
+ASKS = re.compile(r"java ?script", re.I)
+SHELL = "Little text arrived, from a page with much code: its content may be missing, because it may need JavaScript, which is not run here."
 PREVIEW = "The site only shows part of this page without an account or a subscription."
 
 # Tables that lay out or navigate instead of holding data.
@@ -39,6 +45,7 @@ LONG = 100              # characters of a paragraph that is part of what the pag
 CUT = 0.4               # with less than this share of those paragraphs, it was the wrong element
 SHORT = 3000
 THIN = 0.3              # with less than this share of all the text, the page has few paragraphs: a list, a shop
+SOME = 400              # characters outside menus with which the main element of a page has content, even if they are only names
 
 # Trafilatura puts a backslash before whatever Markdown could misread, except in code and formulas. To an agent, which reads the text
 # as it comes, that turns my_table into another name.
@@ -48,24 +55,25 @@ REFERENCE_MARK = re.compile(r"<sup>(?:<sup>)*(\[[^][\n]{1,12}\])</sup>(?:</sup>)
 EDIT_LINK = re.compile(r"(?m)^(#+ .+\n+)\\\[.{1,60}\\\]$\n*")        # what a wiki puts under each heading
 
 
-def extract(body, content_type, url):
-    """{title, text, type, truncated, doubt}. Raises ValueError when there is no text to extract, or it is not the page's."""
+def extract(body, content_type, url, cut=False):
+    """{title, text, type, truncated, doubt}. `cut`: this is only the beginning of the document. Raises ValueError when there is no text
+    to extract, or it is not the page's."""
     try:
-        return _extract(body, content_type, url)
+        return _extract(body, content_type, url, cut)
     finally:
         give_back()     # 64 MB per process instead of 113 after 40 pages
 
 
-def _extract(body, content_type, url):
+def _extract(body, content_type, url, cut):
     unsure = None
     if "pdf" in content_type or body[:5] == b"%PDF-":
-        title, text, cut = _pdf(body)
-        kind = "pdf"
+        title, text, long = _pdf(body)
+        kind, cut = "pdf", cut or long
     elif "html" in content_type or "xml" in content_type or (not content_type and b"<html" in body[:2000].lower()):
         title, text, unsure = _html(body, url)
-        kind, cut = "html", False
+        kind, cut = "html", cut and not _ended(body)
     else:
-        title, text, kind, cut = "", body.decode("utf-8", "replace"), "text", False
+        title, text, kind = "", body.decode("utf-8", "replace"), "text"
         if "json" in content_type:
             kind = "json"
             try:
@@ -120,27 +128,57 @@ def _html(body, url):
     title = (meta and meta.title) or " ".join((tree.findtext(".//title") or "").split())
     scripts = tree.xpath("//script")
     app = sum(len(s.text or "") for s in scripts) > APP_CODE or sum(s.get("src") is not None for s in scripts) >= APP_FILES
-    visible = " ".join(t for b in tree.xpath("//body") for t in _texts(b))
+    visible = " ".join(" ".join(t for b in tree.xpath("//body") for t in _texts(b)).split())
     paragraphs = [t for _, t in _paragraphs(tree)]
     _keep_data_tables(tree)
+    _without_declared(tree)
     # extract, not bare_extraction: the latter returns empty text when asked for Markdown.
     text = trafilatura.extract(tree, url=url, output_format="markdown", include_tables=True, include_comments=False) or ""
     if forum.is_forum(url, body):
         text = forum.add_messages(text, _load(body), url)
     text = _as_written(text)
-    if len(text) < 2 * CUT * len(" ".join(visible.split())):
+    if len(text) < 2 * CUT * len(visible):
         text = _recover(text, paragraphs, body, url, forum.is_forum(url, body))
-    if len(text) < 80:
+    instead = doubt.not_the_page(title, text) if len(text) >= 80 else doubt.NEEDS_JS
+    labels = app and doubt.only_menus(text) and len(_raw(body)[0]) < SOME
+    if (labels or instead == doubt.NEEDS_JS) and (said := declared.text(_load(body), url)):
+        return title, said, DECLARED
+    pdf = _framed_pdf(tree, url)
+    if len(text) < 80 and not pdf:
         raise ValueError("page has no readable text without running JavaScript")
-    if instead := doubt.not_the_page(title, text):
+    if pdf and (len(text) <= LITTLE or _file(url).endswith(".pdf")):
+        return title, text or f"[PDF: {pdf}]", FRAMED + pdf
+    if instead:
         raise ValueError(f"the site answered with {instead} instead of the page")
-    if app and doubt.only_menus(text):
+    if labels:
         return title, text, MENUS
     if paper and (warning := papers.only_abstract(text, url, paper.get("citation_pdf_url"))):
         return title, text, warning
+    if len(text) <= LITTLE and (says := _picture(tree, title)):
+        return title, f"[Image: {says}]\n\n{text}", PICTURE
     if doubt.preview(text, visible):
         return title, text, PREVIEW
+    if app and len(visible) < VISIBLE * (1 + any(ASKS.search(e.text_content()) for e in tree.iter("noscript"))):
+        return title, text, SHELL
     return title, text, None
+
+
+def _without_declared(tree):
+    """When it finds little text, trafilatura takes the one that the page declares in JSON-LD and does not say so. No visitor sees that text:
+    it is up to `declared` to use it, with a warning. All it needs from there is whether the page is a thread."""
+    for s in tree.iterfind(".//script[@type='application/ld+json']"):
+        s.text = '"@type": "DiscussionForumPosting"' if "DiscussionForumPosting" in (s.text or "") else ""
+
+
+def _ended(body):
+    """Whether the main element of a page had ended before the page was cut: what is missing is then code, comments or a footer. The parser
+    closes what the cut left open, so an element that had not ended is the last one of the page, or holds it."""
+    tree = trafilatura.load_html(body)
+    mains = tree.xpath("//main | //*[@role='main']")[:1] or tree.xpath("//article")
+    last = tree
+    while len(last) and last not in mains:
+        last = last[-1]
+    return len(mains) == 1 and last not in mains
 
 
 def _paragraphs(tree):
@@ -151,6 +189,39 @@ def _paragraphs(tree):
         if len(text) >= LONG and sum(len(a.text_content()) for a in p.iter("a")) < len(text) / 2 and not any(map(_apart, p.iterancestors())):
             found.append((p, text))
     return found
+
+
+def _picture(tree, title):
+    """What the image that a page is about says, as in a comic: the only one with the name of the page, if it says something else. Shops have
+    several, or one that only adds the colour. Only its `alt` and its `title`, which a visitor gets to see: a hidden transcript cannot be told
+    apart from hidden orders for an agent."""
+    words, said = lambda s: set(re.findall(r"\w+", s.lower())), []       # noqa: E731
+    for e in tree.iter("img"):
+        texts = dict.fromkeys(t for k in ("alt", "title") if len(t := " ".join((e.get(k) or "").split())) > 3)
+        if any(t.lower() in title.lower() or len(title) > 3 and title.lower() in t.lower() for t in texts) and not any(
+                a.tag == "a" or _apart(a) for a in e.iterancestors()):
+            said.append(" | ".join(texts))
+    return said[0][:500] if len(said) == 1 and len(words(said[0]) - words(title)) >= 5 else None
+
+
+def _file(url):
+    return urlsplit(url or "").path.rsplit("/", 1)[-1].lower()
+
+
+def _framed_pdf(tree, url):
+    """The address of the PDF that a page shows inside, or offers to download when the address of the page is the one of a PDF."""
+    shown = [(e.get("src") or e.get("data") or "", e.get("type")) for e in tree.iter("iframe", "embed", "object")]
+    if _file(url).endswith(".pdf"):
+        shown += [(a.get("href"), None) for a in tree.iter("a") if a.get("href") and _file(a.get("href")) == _file(url)]
+    for address, kind in shown:
+        try:
+            inside = [v for _, v in parse_qsl(urlsplit(address).query) if _file(v).endswith(".pdf")]        # of a viewer
+            pdf = urljoin(url or "", inside[0] if inside else address).split("#")[0]
+            if (inside or kind == "application/pdf" or _file(pdf).endswith(".pdf")) and pdf != url and re.fullmatch(r"https?://[\x21-\x7e]{5,300}", pdf):
+                return pdf
+        except ValueError:      # not an address
+            pass
+    return None
 
 
 def _apart(e):
@@ -168,11 +239,27 @@ def _share(paragraphs, text):
 def _recover(text, paragraphs, body, url, thread):
     """The text of a page when what was extracted is only a small part of it."""
     if (had := _share(paragraphs, text)) < CUT:
-        for other in (_around_paragraphs(body, url), _raw(body)):
+        for other in (_around_paragraphs(body, url), _raw(body)[1]):
             if _share(paragraphs, other) >= had + 0.2:
                 return other
-    if len(text) < SHORT and not (thread and len(text) >= 250) and len(raw := _raw(body)) > (max(1500, len(text) / THIN) if len(text) >= 250 else 2 * len(text)):
+    if len(text) >= SHORT or thread and len(text) >= 250:
+        return text
+    main, raw = _raw(body)
+    if len(raw) > (max(1500, len(text) / THIN) if len(text) >= 250 else 2 * len(text)):
         return raw
+    return _fuller(text, main, raw)
+
+
+def _fuller(text, main, raw):
+    """What the main element says, or the whole page if there is little, when most of it was dropped and it has what was extracted."""
+    letters = lambda s: re.sub(r"\W+", "", s).lower()       # noqa: E731
+
+    def share(lines, text):
+        lines, text = [letters(x) for x in lines.splitlines()], letters(text)
+        return sum(len(x) for x in lines if x in text) / max(1, sum(map(len, lines)))
+    for other, times in ((main, 1.5), (raw if len(text) < 1000 else "", 2)):
+        if len(other) >= max(SOME, times * len(text)) and share(other, text) < 0.5 <= share(text, other):
+            return other
     return text
 
 
@@ -202,10 +289,12 @@ def _around_paragraphs(body, url):
 
 
 def _raw(body):
-    """All the text outside menus. Home pages, listings and product sheets are not "articles", and this beats nothing."""
+    """All the text outside menus: that of the main element, and that of the page. Home pages, listings and product sheets are not
+    "articles", and this beats nothing."""
     tree = _load(body)
     _drop(tree, (*NOT_TEXT, "svg", "template"))
-    return "\n".join(t for t in (" ".join(x.split()) for x in tree.itertext()) if t)
+    mains = tree.xpath("//main | //*[@role='main']")
+    return ["\n".join(t for t in (" ".join(x.split()) for x in e.itertext()) if t) if e is not None else "" for e in (mains[0] if mains else None, tree)]
 
 
 def _as_written(text):

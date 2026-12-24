@@ -182,11 +182,31 @@ pages where somebody had marked the answer: [MIRACL](https://huggingface.co/data
 Servers often answer "200, all good" with something else: a bot check, a login form, a "page not found", or the menus of an app
 whose content never loaded. `doubt.py` takes out the phrases those pages are made of; if no real sentence is left, the read fails
 with the reason. A page that only talks about CAPTCHAs still has its own text, so it passes. One wall, Anubis, explains itself in several
-paragraphs, so it is recognised by its script instead. If only menus arrived, the page says that it is a preview for subscribers, or there is
-little more than [the abstract of a paper](#papers), the text is returned with a warning (`doubt` in the JSON).
+paragraphs, so it is recognised by its script instead. If only menus arrived, the page says that it is a preview for subscribers, there is
+little more than [the abstract of a paper](#papers), or [the content is somewhere else](#when-the-text-is-not-in-the-page), the text is returned
+with a warning (`doubt` in the JSON).
 
 On 522 real pages that were not used to write the rules, it refused or doubted 36. One of those was a good article (fixed since), and
 about three bad pages still got through. [evals/trust.py](../evals/trust.py) compares this with other tools.
+
+### When the text is not in the page
+JavaScript is not run here, so some pages arrive without what a visitor sees. What the same HTML has is used, and the answer always says what is missing:
+
+- **The page declares what it is about** (`declared.py`): the description of a video, the text of a post. It is returned when nothing else that can be
+  read arrived, with a warning that it is only that. It has to be about this page and not about the site: the page gives its own address, or its title shares
+  words with it. Home pages, logins and cookie notices do not count, and a search does not take passages from it. No visitor sees that text, so the
+  warning matters: the library that cleans pages used to take it from the JSON-LD without a word, and that is switched off.
+- **Little text arrived from a page with much code**: less than 600 characters in the whole page, menus included, or 1,200 if it asks for JavaScript.
+- **The content is an image**, as in a comic: its `alt` and its `title` are added when it is the only one with the name of the page. A hidden transcript is
+  left out, because it cannot be told apart from hidden orders for an agent.
+- **The page only surrounds a PDF**: the warning gives its address. If the address that was asked for ends in `.pdf`, the PDF is read instead, with the same
+  checks as any other address.
+
+Checked on 24 December 2026 with 102 saved pages, many of them chosen because they had failed, and 1,869 from
+[WCXB](https://github.com/Murrough-Foley/web-content-extraction-benchmark). 13 that were an error or only menus now bring what they declare, and none of
+them brings a text about its site. Of 11 that arrived nearly empty and without a word, 8 now have a warning; the other three have little code or longer menus.
+In the 927 pages of WCXB that keep their code there was no needless warning, but they were used to write the rule. The 372 kept apart come without code, so
+the same piece was added to all of them: two got the warning, a shop without its products and an error page, and both deserved it.
 
 ### Is it the whole page?
 The library that cleans pages takes one element for the article. When it was the wrong one, the rest was lost and nobody knew: of RFC 9110, 5,000
@@ -202,6 +222,14 @@ Measured on [WCXB](https://github.com/Murrough-Foley/web-content-extraction-benc
 
 On the pages kept apart, precision and recall together (F1) stay the same, 0.875: what is recovered brings along some text that does not belong,
 mostly in shops. A first version also took comments for missing text; those pages showed it, so they were looked at twice. It adds 5 ms per page.
+
+Short texts are compared too, because a list of names has no long paragraphs. When the main element of the page says at least half as much again and most
+of it was dropped, all of it is returned, as plain text; or the whole page, if hardly anything had been extracted. Of the 1,497 pages used to write it, 25
+changed: counting what arrives and what does not belong (F1), 21 are better, 3 worse and 1 the same. Those kept apart were opened at the end. 139 of
+the 511 are also in the first group, so only the other 372 count: 8 changed, 5 for the better and 3 for the worse, all three with the same text as before
+plus what surrounds it. In all 372, 93.8% of the text arrives instead of 92.8%, and F1 goes from 0.900 to 0.904.
+
+A page is cut at 3 MB, and the answer says so, except when its main element had ended before the cut: what is missing is then code or a footer.
 
 ### Forums
 The library that cleans pages looks for one article, so in a thread it often kept the first message and dropped the replies. In pages that
