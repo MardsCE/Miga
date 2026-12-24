@@ -353,11 +353,11 @@ class Reader:
                 raise Failure("too many redirects") from None
             except (httpx.HTTPError, httpx.InvalidURL) as e:
                 raise Failure(f"connection failed: {type(e).__name__}", archivable=True) from None
-        d = await self._extract(parse, body) if parse else await self._extract(extract, body, kind, final)
+        d = await self._extract(parse, body) if parse else await self._extract(extract, body, kind, final, cut)
         if d["type"] == "html" and not d["doubt"]:
             d["doubt"] = papers.after_doi(url, body, d["text"], final)
         return {"url": url, "final_url": final, "title": d["title"], "content": d["text"], "type": d["type"], "via": "http",
-                "fetched_at": int(time.time()), "truncated": d["truncated"] or cut, "doubt": d["doubt"]}
+                "fetched_at": int(time.time()), "truncated": d["truncated"], "doubt": d["doubt"]}
 
     async def _download(self, url):
         async with self.http.stream("GET", url) as r:

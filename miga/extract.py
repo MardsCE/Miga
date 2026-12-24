@@ -49,24 +49,25 @@ REFERENCE_MARK = re.compile(r"<sup>(?:<sup>)*(\[[^][\n]{1,12}\])</sup>(?:</sup>)
 EDIT_LINK = re.compile(r"(?m)^(#+ .+\n+)\\\[.{1,60}\\\]$\n*")        # what a wiki puts under each heading
 
 
-def extract(body, content_type, url):
-    """{title, text, type, truncated, doubt}. Raises ValueError when there is no text to extract, or it is not the page's."""
+def extract(body, content_type, url, cut=False):
+    """{title, text, type, truncated, doubt}. `cut`: this is only the beginning of the document. Raises ValueError when there is no text
+    to extract, or it is not the page's."""
     try:
-        return _extract(body, content_type, url)
+        return _extract(body, content_type, url, cut)
     finally:
         give_back()     # 64 MB per process instead of 113 after 40 pages
 
 
-def _extract(body, content_type, url):
+def _extract(body, content_type, url, cut):
     unsure = None
     if "pdf" in content_type or body[:5] == b"%PDF-":
         title, text, cut = _pdf(body)
         kind = "pdf"
     elif "html" in content_type or "xml" in content_type or (not content_type and b"<html" in body[:2000].lower()):
         title, text, unsure = _html(body, url)
-        kind, cut = "html", False
+        kind, cut = "html", cut and not _ended(body)
     else:
-        title, text, kind, cut = "", body.decode("utf-8", "replace"), "text", False
+        title, text, kind = "", body.decode("utf-8", "replace"), "text"
         if "json" in content_type:
             kind = "json"
             try:
@@ -154,6 +155,17 @@ def _without_declared(tree):
     it is up to `declared` to use it, with a warning. All it needs from there is whether the page is a thread."""
     for s in tree.iterfind(".//script[@type='application/ld+json']"):
         s.text = '"@type": "DiscussionForumPosting"' if "DiscussionForumPosting" in (s.text or "") else ""
+
+
+def _ended(body):
+    """Whether the main element of a page had ended before the page was cut: what is missing is then code, comments or a footer. The parser
+    closes what the cut left open, so an element that had not ended is the last one of the page, or holds it."""
+    tree = trafilatura.load_html(body)
+    mains = tree.xpath("//main | //*[@role='main']")[:1] or tree.xpath("//article")
+    last = tree
+    while len(last) and last not in mains:
+        last = last[-1]
+    return len(mains) == 1 and last not in mains
 
 
 def _paragraphs(tree):

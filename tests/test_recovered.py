@@ -125,6 +125,27 @@ class Dropped(unittest.TestCase):
                 self.assertEqual(x._fuller(text, main, all_of_it), text if expected is None else expected)
 
 
+class Cut(Base):
+    """Only the first 3 MB of a page are read. What comes after is often just code."""
+    STORY = "".join(f"<p>Entry {i}. {TALK}</p>" for i in range(12))
+    MORE = "<script>" + "window.q=[1,2,3];" * 200_000 + "</script>"
+
+    async def cut(self, body):
+        d = await self.reader(lambda q: reply(page(body))).page("https://harbour.example/story")
+        self.assertIn("Entry 11", d["content"])
+        return d["truncated"]
+
+    async def test_no_warning_when_the_article_ended_before(self):
+        for body in (f"<main><article>{self.STORY}</article></main>{self.MORE}", f"<div><div role=main>{self.STORY}</div>{self.MORE}</div>",
+                     f"<div><article>{self.STORY}</article></div><div>{self.MORE}</div>"):
+            self.assertFalse(await self.cut(body), body[:20])
+
+    async def test_a_warning_when_it_had_not_or_nobody_knows(self):
+        for body in (f"<main><article>{self.STORY}</article>{self.MORE}<p>The end.</p></main>", f"<main>{self.STORY * 2000}</main>", f"<div>{self.STORY}</div>{self.MORE}",
+                     f"<div><article>{self.STORY}</article><article>{self.STORY}</article>{self.MORE}</div>", f"<main>{self.STORY}{self.MORE}</main>"):
+            self.assertTrue(await self.cut(body), body[:20])
+
+
 class InSearches(Base):
     async def test_a_page_that_only_declares_leaves_its_place_to_the_next(self):
         def answer(q):
