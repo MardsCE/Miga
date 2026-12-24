@@ -301,6 +301,9 @@ class Running(Base):
         pid = self.ask(s)["pid"]
         with mock.patch.object(x, "ANSWER_S", .3), self.assertRaises(OSError):
             s.get("/hang", timeout=.3)
+        end = time.monotonic() + 10         # on Windows it goes with its parent, a moment later
+        while alive(pid) and time.monotonic() < end:
+            time.sleep(.05)
         self.assertFalse(alive(pid))
         self.assertNotEqual(self.ask(s)["pid"], pid)
 

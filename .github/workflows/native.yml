@@ -30,11 +30,36 @@ jobs:
         shell: bash
         run: |
           uv run --no-sync python -X dev -m unittest discover -t . tests 2>&1 | tee tests.log; exit ${PIPESTATUS[0]}
+      - name: What the processes that parse pages cost here
+        if: always()
+        shell: bash
+        run: uv run --no-sync python -X utf8 -m evals.processes | tee cost.log; awk '{printf "%s%%0A", $0} END {print ""}' cost.log | tr -d '\r' | sed 's/^/::notice title=cost::/'
+      - name: Memory limits on macOS
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          cat > limits.py <<'P'
+          import resource, sys
+          sys.path.insert(0, "."); from miga import process
+          out = [str(resource.getrlimit(resource.RLIMIT_AS))]
+          r = process.reserved(resource); out.append(f"reserved {r >> 20} MB")
+          for extra in (256, 768, 2048):
+              try:
+                  resource.setrlimit(resource.RLIMIT_AS, (r + (extra << 20), resource.getrlimit(resource.RLIMIT_AS)[1])); kept = []; why = "all"
+                  try:
+                      for _ in range(1000): kept.append(b"x" * (4 << 20))
+                  except MemoryError: why = "MemoryError"
+                  n = len(kept) * 4; del kept
+                  out.append(f"limit +{extra}: got {n} MB, {why}")
+              except Exception as e: out.append(f"limit +{extra}: {e!r}")
+          print("::notice title=limits::" + "%0A".join(out))
+          P
+          uv run --no-sync python limits.py
       - name: What failed, where it can be read without an account
         if: failure()
         shell: bash
         run: |
-          grep -E '^(ERROR|FAIL|Ran|FAILED|OK)' tests.log | head -c 3500 | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error title=summary::/'
+          grep -E '^(ERROR|FAIL|Ran|FAILED|OK|[A-Za-z.]*(Error|Exception|Failed))' tests.log | head -c 3500 | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error title=summary::/'
           tail -c 9000 tests.log | tr -d '\r' | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error title=tail::/'
 
   install:

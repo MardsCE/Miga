@@ -80,13 +80,13 @@ class OnlyOne(Folder):
         self.assertIsNone(background.pid(), "the pid of one that ended may be another program by now")
 
     def test_one_that_was_killed_leaves_no_trace(self):
-        code = f"import sys, time; from miga import background, home; home.HOME = __import__('pathlib').Path({str(self.home)!r})\n" \
-               "with background.the_only_one(): print('in', flush=True); time.sleep(60)"
+        code = f"import os, sys, time; from miga import background, home; home.HOME = __import__('pathlib').Path({str(self.home)!r})\n" \
+               "with background.the_only_one(): print(os.getpid(), flush=True); time.sleep(60)"
         p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)
         self.addCleanup(p.stdout.close)
-        p.stdout.readline()
-        self.assertEqual(background.pid(), p.pid)
-        p.kill()
+        pid = int(p.stdout.readline())       # on Windows, the Python of a virtual environment opens another one, which is the one that works
+        self.assertEqual(background.pid(), pid)
+        os.kill(pid, 9)
         p.wait()
         self.assertIsNone(background.pid())
 
