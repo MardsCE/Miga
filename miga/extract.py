@@ -22,6 +22,9 @@ APP_CODE = 20_000       # characters of inline scripts
 APP_FILES = 5           # script files
 LITTLE = 1500           # characters: with more text than this, an image or a PDF is not what the page is about
 PICTURE = "The content of this page seems to be an image, which is not read here: what comes first is only its title and its description."
+VISIBLE = 600           # characters of the whole page, menus included; twice that if it asks for JavaScript. No ordinary page with so much code had so few
+ASKS = re.compile(r"java ?script", re.I)
+SHELL = "Little text arrived, from a page with much code: its content may be missing, because it may need JavaScript, which is not run here."
 PREVIEW = "The site only shows part of this page without an account or a subscription."
 
 # Tables that lay out or navigate instead of holding data.
@@ -125,7 +128,7 @@ def _html(body, url):
     title = (meta and meta.title) or " ".join((tree.findtext(".//title") or "").split())
     scripts = tree.xpath("//script")
     app = sum(len(s.text or "") for s in scripts) > APP_CODE or sum(s.get("src") is not None for s in scripts) >= APP_FILES
-    visible = " ".join(t for b in tree.xpath("//body") for t in _texts(b))
+    visible = " ".join(" ".join(t for b in tree.xpath("//body") for t in _texts(b)).split())
     paragraphs = [t for _, t in _paragraphs(tree)]
     _keep_data_tables(tree)
     _without_declared(tree)
@@ -134,7 +137,7 @@ def _html(body, url):
     if forum.is_forum(url, body):
         text = forum.add_messages(text, _load(body), url)
     text = _as_written(text)
-    if len(text) < 2 * CUT * len(" ".join(visible.split())):
+    if len(text) < 2 * CUT * len(visible):
         text = _recover(text, paragraphs, body, url, forum.is_forum(url, body))
     instead = doubt.not_the_page(title, text) if len(text) >= 80 else doubt.NEEDS_JS
     labels = app and doubt.only_menus(text) and len(_raw(body)[0]) < SOME
@@ -155,6 +158,8 @@ def _html(body, url):
         return title, f"[Image: {says}]\n\n{text}", PICTURE
     if doubt.preview(text, visible):
         return title, text, PREVIEW
+    if app and len(visible) < VISIBLE * (1 + any(ASKS.search(e.text_content()) for e in tree.iter("noscript"))):
+        return title, text, SHELL
     return title, text, None
 
 

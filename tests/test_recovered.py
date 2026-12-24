@@ -105,10 +105,11 @@ class Dropped(unittest.TestCase):
     TEAM = "".join(f"<div><h2><a href=/p><span>{n}</span></a></h2><h2><a href=/p><span>{job}</span></a></h2></div>"
                    f"<p><a href='mailto:x'>{n.split()[0]}.at.work@harbour.example</a></p>" for n, job in NAMES)
     MENU = "<div id=bar><div>" + "".join(f"<p>{x}</p>" for x in ("TIDE CARDS", "WHO WE ARE", "OUR WORK", "FIELD NOTES", "GET INVOLVED", "GIVE")) + "</div></div>"
+    AROUND = f"<nav>{'<a href=/m>Boats, tides and moorings</a> ' * 12}</nav>"
 
     def test_the_names_of_a_team(self):
         looks_like_a_forum = '<script>{"specs.installNewTipsAppService": true}</script>'
-        d = read(page(f"{self.MENU}<main>{self.TEAM}</main>{CODE * 2}{looks_like_a_forum}", title="Who works here"), "https://harbour.example/team")
+        d = read(page(f"{self.AROUND}{self.MENU}<main>{self.TEAM}</main>{CODE * 2}{looks_like_a_forum}", title="Who works here"), "https://harbour.example/team")
         for name, job in self.NAMES:
             self.assertIn(name, d["text"])
             self.assertIn(job, d["text"])
@@ -220,6 +221,28 @@ class Framed(Base):
         d = await self.reader(answer).page("https://harbour.example/guide.pdf")
         self.assertEqual((d["type"], d["doubt"]), ("html", FRAMED + "https://harbour.example/download/guide.pdf"))
         self.assertEqual(asked, ["/guide.pdf", "/download/guide.pdf", "/guide", "/guide.pdf", "/download/guide.pdf"])
+
+
+class Shell(unittest.TestCase):
+    """A few real sentences arrived, but they are the ones around the content, which JavaScript had to bring."""
+    NOTE = "<p>Skippers: see the definitions of each field before you send the results of a regatta or a change in your registration.</p>"
+    ASKS = "<noscript>You might have JavaScript disabled: make sure to enable JavaScript in your browser.</noscript>"
+
+    def doubt(self, body, title="Regatta 2026"):
+        return read(page(body, title=title), "https://harbour.example/regatta/2026")["doubt"]
+
+    def test_little_text_and_much_code(self):
+        files = "".join(f"<script src=/{i}.js></script>" for i in range(6))
+        for code in (CODE, files):
+            self.assertEqual(self.doubt(f"<div id=root></div>{self.NOTE}{code}"), x.SHELL)
+        for body in (f"<main></main>{self.NOTE * 7}{self.ASKS}{CODE}", f"<main></main>{self.NOTE}{self.ASKS}{CODE}"):
+            self.assertEqual(self.doubt(body), x.SHELL)
+
+    def test_a_short_page_is_not_a_shell(self):
+        comments = "<noscript>Please enable JavaScript to view the comments.</noscript><script src=/comments.js></script>"
+        for body in (self.NOTE, f"<article><h1>Regatta 2026</h1>{self.NOTE}</article>{comments}", f"<main>{self.NOTE * 7}</main>{CODE}",
+                     f"<main>{self.NOTE}</main>{CODE}" + "".join(f"<footer>{x}</footer>" for x in ("Harbour offices, open from 6 to 22 " * 5,) * 4)):
+            self.assertIsNone(self.doubt(body), body[:80])
 
 
 class InSearches(Base):
