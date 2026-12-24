@@ -82,3 +82,33 @@ jobs:
       - name: Install, use, update and uninstall it, as a person would
         shell: bash
         run: uv run --no-sync python -X utf8 tests/installed.py
+
+  agents:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: "3.14"
+      UV_MANAGED_PYTHON: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1     # v7.0.1
+      - run: python3 -m pip install --quiet --break-system-packages uv==0.12.3 || python -m pip install --quiet uv==0.12.3
+        shell: bash
+      - run: uv sync --locked
+      - run: npm install --global --no-fund --no-audit @anthropic-ai/claude-code @openai/codex @google/gemini-cli opencode-ai
+      - name: Connect the real programs and leave them as they were
+        shell: bash
+        run: |
+          miga() { uv run --no-sync python -X utf8 -m miga "$@"; }
+          {
+            miga agents; miga connect claude codex gemini opencode; echo "connect: $?"
+            miga connect claude codex gemini opencode; echo "again: $?"
+            miga agents; claude mcp list < /dev/null; codex mcp list < /dev/null
+            miga disconnect all; echo "disconnect: $?"; miga agents
+          } > agents.log 2>&1 || true
+          cat agents.log
+          awk '{printf "%s%%0A", $0} END {print ""}' agents.log | tr -d '\r' | cut -c1-3900 | sed 's/^/::notice title=agents::/'
+          [ "$(grep -cE '^(connect|again|disconnect): 0' agents.log)" = 3 ]
