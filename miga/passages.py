@@ -1,4 +1,4 @@
-"""Splits pages into passages and picks the ones that match a query (BM25)."""
+"""Splits pages into passages and picks the ones that match a query (BM25, by words and by fragments of words)."""
 import math
 import re
 import unicodedata
@@ -9,6 +9,7 @@ SIZE = 400                 # characters per passage
 LONGEST_ROW = 1400
 WHOLE_TABLE = 4000         # a matching table up to this size is returned complete
 MAX_TERMS = 64             # query words considered
+FRAGMENTS = 2              # how much more the fragments of words count than the whole words
 SAME = 0.8                 # with this share of its words in one already chosen, and no new figure, it only repeats it
 RULE = re.compile(r"^\|[-:| ]+\|?\s*$")
 FIGURE = re.compile(r"\d+(?:[.,:/]\d+)*")
@@ -18,6 +19,7 @@ REFERENCES = re.compile(r"^(references|bibliography|citations|sources|notes|foot
 # Chinese, Japanese, Korean, Thai, Lao, Burmese and Khmer do not separate words, or give them endings: compared by pairs of characters.
 _CJK = r"\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff"
 UNSPACED, SPACED = re.compile(f"[{_CJK}]+"), re.compile(rf"[^\W{_CJK}]+")
+BREAKS, SPACED_BREAKS = re.compile(r"\W+"), re.compile(rf"[\W{_CJK}]+")
 STOPWORDS = frozenset(
     "a an and are as at be been but by did do does for from had has have he her his how i if in into is it its me my of on or our "
     "she so than that the their them they this to was we were what when where which who whom whose why will with you your "
@@ -126,34 +128,53 @@ def split(text, title=""):
     return out
 
 
-def bm25(query, passages):
-    """A score for each passage. Its title and heading count too; they are looked at once per section, which most passages share."""
-    def look(s):        # (text, if it has pairs of characters to count; words; how many)
-        s = fold(s)
-        if s.isascii() or not UNSPACED.search(s):
-            spaced = re.findall(r"\w+", s)
-            return "", Counter(spaced), len(spaced)
-        spaced = SPACED.findall(s)
-        return s, Counter(spaced), len(spaced) + len(s) - sum(map(len, spaced))
+def fragments(word):
+    """Its pieces of four letters, ends included: enough to find `gotas` in `gota`, `refrigerated` in `refrigerator` and `hipertensión` in `hypertension`."""
+    word = f" {word} "
+    return [word[i:i + 4] for i in range(max(1, len(word) - 3))]
 
-    sections = {key: look(" ".join(key)) for key in {(p.context, p.heading) for p in passages}}
-    docs = [(look(p.body), sections[p.context, p.heading]) for p in passages]
-    lengths = [body[2] + section[2] for body, section in docs]
-    n, mean = len(docs), sum(lengths) / max(len(docs), 1) or 1
-    terms = list(dict.fromkeys(words(query)))
-    terms = ([t for t in terms if t not in STOPWORDS] or terms)[:MAX_TERMS]
-    scores = [0.0] * n
-    for w in terms:
-        if UNSPACED.match(w):       # a pair of characters
-            times = [body[0].count(w) + section[0].count(w) for body, section in docs]
-        else:
-            times = [body[1].get(w, 0) + section[1].get(w, 0) for body, section in docs]
+
+def bm25(units, lengths):
+    """A score for each passage. units: for each thing that is looked for, how many times each passage has it."""
+    scores, n, mean = [0.0] * len(lengths), len(lengths), sum(lengths) / max(len(lengths), 1) or 1
+    room = [1.2 * (0.25 + 0.75 * length / mean) for length in lengths]
+    for times in units:
         if df := n - times.count(0):
-            idf = math.log(1 + (n - df + 0.5) / (df + 0.5))
+            idf = 2.2 * math.log(1 + (n - df + 0.5) / (df + 0.5))
             for i, tf in enumerate(times):
                 if tf:
-                    scores[i] += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * lengths[i] / mean))
+                    scores[i] += idf * tf / (tf + room[i])
     return scores
+
+
+def score(query, passages):
+    """How well each passage matches the query, by its words and by the fragments of them. Its title and heading count too; they are looked at
+    once per section, which most passages share."""
+    def look(s):        # (its words, each between spaces of its own; the text, if it has pairs of characters to count; how many of both)
+        s = fold(s)
+        if s.isascii() or not UNSPACED.search(s):
+            spaced = f" {BREAKS.sub('  ', s)} "
+            return spaced, "", len(spaced.split())
+        spaced = f" {SPACED_BREAKS.sub('  ', s)} "
+        found = spaced.split()
+        return spaced, s, len(found) + len(s) - sum(map(len, found))
+
+    sections = {key: look(" ".join(key)) for key in {(p.context, p.heading) for p in passages}}
+    texts, unspaced, lengths = [], [], []
+    for p in passages:
+        above, body = sections[p.context, p.heading], look(p.body)
+        texts.append(above[0] + body[0])
+        unspaced.append(f"{above[1]}\n{body[1]}")
+        lengths.append(above[2] + body[2])
+    terms = list(dict.fromkeys(words(query)))
+    terms = ([t for t in terms if t not in STOPWORDS] or terms)[:MAX_TERMS]
+    spaced = [t for t in terms if not UNSPACED.match(t)]        # the others are pairs of characters
+    whole = bm25(([s.count(t) for s in unspaced] if UNSPACED.match(t) else [s.count(f" {t} ") for s in texts] for t in terms), lengths)
+    if not spaced:
+        return whole
+    parts = bm25(([s.count(f) for s in texts] for f in dict.fromkeys(f for t in spaced for f in fragments(t))), [len(s) for s in texts])
+    most, most_parts = max(whole, default=0) or 1, max(parts, default=0) or 1
+    return [a / most + FRAGMENTS * b / most_parts for a, b in zip(whole, parts)]
 
 
 def cost(text):
@@ -173,11 +194,11 @@ def repeats(new, old):
 
 
 def select(query, passages, budget, weak=0.0, measure=len, start=False):
-    """[(index, text)] of the best passages, best first, that `measure` up to `budget`. Out: those that share no word with the query, those
+    """[(index, text)] of the best passages, best first, that `measure` up to `budget`. Out: those that share nothing with the query, those
     that repeat another and, once half the budget is spent, those that score under `weak` of what the best one does. (Not before: when one
     passage repeats the question word for word, the one with the answer may be far below it.) `start` puts the first one in, whatever it scores:
     a page begins by saying what it is, often with the fact itself in other words."""
-    scores = [s * (0.5 if p.reference else 1) for s, p in zip(bm25(query, passages), passages)]
+    scores = [s * (0.5 if p.reference else 1) for s, p in zip(score(query, passages), passages)]
     chosen, tables, said, half = [], set(), [], budget / 2
     top = max(scores, default=0)
     if start and top > 0:

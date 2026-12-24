@@ -40,6 +40,17 @@ class Best(unittest.TestCase):
         pages = [("", fact.format(5000)), ("", "Yes! " + fact.format(5000)), ("", fact.format(4900))]
         self.assertEqual([len(t) for t in p.best("perceptron weight kilos", pages, 5000)], [1, 0, 1])
 
+    def test_a_word_is_found_with_another_ending_or_almost_the_same_in_another_language(self):
+        filler = "\n".join(f"## S{i}\nThe museum in {i} opens daily." for i in range(20))
+        for query, answer in (("how do refrigerators cool", "A refrigerator is cooled by a gas that evaporates."), ("hipertensión arterial", "Hypertension is a high pressure in the arteries."),
+                              ("photosynthesis in bacteria", "Algunas bacterias también hacen la fotosíntesis."), ("dosis de paracetamol", "Dosage of acetaminophen (paracetamol): 500 mg.")):
+            with self.subTest(query):
+                self.assertEqual(p.best(query, [("", f"{filler}\n## Answer\n{answer}")], 60), [[f"Answer\n{answer}"]])
+
+    def test_the_whole_word_comes_before_a_part_of_it(self):
+        page = "\n".join(["## A\nThe catalogue of the cathedral, by category.", "## B\nA cat sleeps most of the day."])
+        self.assertEqual(p.best("cat", [("", page)], 20), [["B\nA cat sleeps most of the day."]])
+
     def test_languages_without_spaces(self):
         page = "\n".join(["## 长江\n长江是公认的大河，里面有很多鱼，全年通航。", "## 黄河\n黄河全长5464公里。", "## 渭河\n河里的水很长时间都是黄色的。"])
         self.assertEqual(p.best("黄河 全长 公里", [("", page)], 5000, weak=0.5), [["黄河\n黄河全长5464公里。"]])

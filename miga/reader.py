@@ -51,7 +51,7 @@ SPARE = 3                   # a search downloads one page ahead for every 3 it w
 # bring nearly everything: in 160 recorded searches the snippets had 59 answers; with one page there were 69, with two 74, and with all of them 76.
 PATIENCE = (1, .6), (1, .5), (.5, .25), (.25, .1), (0, .1)
 SEARCH_CHARS = 6000         # passages added to one search, all pages together, at most
-SEARCH_WEAK = 0.5           # the second half of it is only for those that score this share of the best one: a question with a clear answer gets a short one
+SEARCH_WEAK = 0.55          # the second half of it is only for those that score this share of the best one: a question with a clear answer gets a short one
 PAGE_CHARS, QUERY_CHARS = 12_000, 8000      # one read, from the top or only what matches a query
 
 # Pages with no text worth reading. They stay in the results; a search just does not spend a read on them.
