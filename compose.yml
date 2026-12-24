@@ -13,6 +13,9 @@ services:
       - /bin/sh
       - -c
       - |
+        # For every engine it has asked, and every connection that failed, it wakes up ten times a second, for ever. This lets the system
+        # delay its timers by up to half a second, and so all of that happens at once and twice a second. What arrives does not wait.
+        echo 500000000 > /proc/self/timerslack_ns
         printf %s "$$SETTINGS" > /etc/searxng/settings.yml
         export SEARXNG_SECRET=$$(head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n")
         exec /usr/local/searxng/entrypoint.sh
@@ -50,7 +53,7 @@ services:
             recaptcha_SearxEngineCaptcha: 0
 
         outgoing:
-          request_timeout: 4.0
+          request_timeout: 3.75     # with the timers above, one that hangs is given up after 4 s on average
           max_request_timeout: 10.0
 
         engines:
