@@ -384,6 +384,7 @@ class Proxy(unittest.TestCase):
         """Many computers have one, set in the system or in the terminal."""
         class Answer(BaseHTTPRequestHandler):
             def do_GET(self):
+                self.rfile.read(int(self.headers["Content-Length"] or 0))       # left unread, macOS may cut the connection before the answer arrives
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(json.dumps({"engines": [{"name": "yahoo"}], "result": "here"}).encode())
@@ -395,10 +396,10 @@ class Proxy(unittest.TestCase):
             env = {k: v for k, v in os.environ.items() if k.lower() != "no_proxy"} | {"HTTP_PROXY": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9", "SEARXNG_URL": here}
             code = ("import sys; from miga import search, stdio; from miga.searxng import SearXNG; x = SearXNG(); "
                     "print(search.loaded_engines(x), search.query_searxng(x, 'q', ['yahoo'], {})['result'], "
-                    "stdio.forward({'id': 1, 'method': 'ping'}, sys.argv[1], None)['result'])")
+                    "stdio.forward({'id': 1, 'method': 'ping'}, sys.argv[1], None))")
             out = subprocess.run([sys.executable, "-c", code, here], env=env, capture_output=True, text=True, timeout=30)
             server.shutdown()
-        self.assertEqual((out.stdout.strip(), out.stderr), ("{'yahoo'} here here", ""))
+        self.assertRegex(out.stdout + out.stderr, r"^\{'yahoo'\} here \{.*'result': 'here'.*\}\s*$")
 
 
 if __name__ == "__main__":
