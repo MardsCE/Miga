@@ -19,6 +19,8 @@ MAX_PDF_PAGES = 200
 # With this much code and hardly any text, the content was meant to arrive later.
 APP_CODE = 20_000       # characters of inline scripts
 APP_FILES = 5           # script files
+LITTLE = 1500           # characters: with more text than this, an image is not what the page is about
+PICTURE = "The content of this page seems to be an image, which is not read here: what comes first is only its title and its description."
 PREVIEW = "The site only shows part of this page without an account or a subscription."
 
 # Tables that lay out or navigate instead of holding data.
@@ -145,6 +147,8 @@ def _html(body, url):
         return title, text, MENUS
     if paper and (warning := papers.only_abstract(text, url, paper.get("citation_pdf_url"))):
         return title, text, warning
+    if len(text) <= LITTLE and (says := _picture(tree, title)):
+        return title, f"[Image: {says}]\n\n{text}", PICTURE
     if doubt.preview(text, visible):
         return title, text, PREVIEW
     return title, text, None
@@ -176,6 +180,19 @@ def _paragraphs(tree):
         if len(text) >= LONG and sum(len(a.text_content()) for a in p.iter("a")) < len(text) / 2 and not any(map(_apart, p.iterancestors())):
             found.append((p, text))
     return found
+
+
+def _picture(tree, title):
+    """What the image that a page is about says, as in a comic: the only one with the name of the page, if it says something else. Shops have
+    several, or one that only adds the colour. Only its `alt` and its `title`, which a visitor gets to see: a hidden transcript cannot be told
+    apart from hidden orders for an agent."""
+    words, said = lambda s: set(re.findall(r"\w+", s.lower())), []       # noqa: E731
+    for e in tree.iter("img"):
+        texts = dict.fromkeys(t for k in ("alt", "title") if len(t := " ".join((e.get(k) or "").split())) > 3)
+        if any(t.lower() in title.lower() or len(title) > 3 and title.lower() in t.lower() for t in texts) and not any(
+                a.tag == "a" or _apart(a) for a in e.iterancestors()):
+            said.append(" | ".join(texts))
+    return said[0][:500] if len(said) == 1 and len(words(said[0]) - words(title)) >= 5 else None
 
 
 def _apart(e):
