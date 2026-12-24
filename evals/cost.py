@@ -5,17 +5,19 @@
 # ///
 """What each local search service costs: memory, processor, seconds and tokens. All of them called over MCP, as an agent would.
 
-  evals/cost.py weight [ROUNDS]     memory and processor for the same 12 pages and 4 searches (3 rounds, about 10 minutes each)
+  evals/cost.py weight [ROUNDS] [NAME...]     memory and processor for the same 12 pages and 4 searches (3 rounds, about 10 minutes each)
   evals/cost.py search [N]          seconds, tokens and answers found for the same N questions (40, about 40 minutes)
   evals/cost.py score               the tables, from runs/cost/
   WAYS="miga|wigolo, read: 3" evals/cost.py search 0,5,9       only these ways, and the questions with these numbers
 
-Every round starts from new containers with nothing saved. Needs Linux with cgroup v2, and 6 GB of memory to spare.
+Every round starts with nothing saved: the others in new containers, and Miga as it is installed, a service of the user, with the code and the packages of this copy.
+Needs Linux with systemd and cgroup v2, and 6 GB of memory to spare.
 """
 import json
 import os
 import random
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -30,6 +32,7 @@ from trust import TOOLS, Mcp, docker
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "runs" / "cost"
+MIGA, UNIT = OUT / "miga", "cost-miga"
 PAGES = """https://docs.python.org/3/library/asyncio-task.html https://en.wikipedia.org/wiki/Bread https://www.sqlite.org/lang_select.html
 https://www.postgresql.org/docs/current/sql-select.html https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status
 https://www.rfc-editor.org/rfc/rfc9110.html https://www.gnu.org/software/bash/manual/bash.html https://peps.python.org/pep-0008/
@@ -50,21 +53,22 @@ WAYS = {    # how each one is asked: with the text of the pages, and only for li
 
 
 def start(name, wait=True):
-    """A new container (Miga needs two). Returns their ids and a client."""
+    """A new one. Returns the folder where the system writes down what it uses, and a client."""
     t = TOOLS[name]
     stop(name)
     if name == "miga":
-        extra = f"services: {{server: {{image: cost-miga, build: {ROOT}, restart: 'no'}}, searxng: {{restart: 'no'}}}}"
-        subprocess.run(["docker", "compose", "-p", "cost", "-f", str(ROOT / "compose.yml"), "-f", "-", "up", "-d", "--build", "--wait"], check=True, text=True,
-                       input=extra, capture_output=True, env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(Path.home()), "MIGA_PORT": str(t.port), "MIGA_CACHE_HOURS": "0"})
-        boxes = ["cost-server-1", "cost-searxng-1"]
+        shutil.rmtree(MIGA / "data", ignore_errors=True)
+        settings = {"MIGA_HOME": MIGA, "MIGA_PORT": t.port, "MIGA_CACHE_HOURS": 0}
+        subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={UNIT}", *(f"--setenv={k}={v}" for k, v in settings.items()),
+                        ROOT / ".venv/bin/python", "-I", "-m", "miga", "serve"], check=True)
+        where = subprocess.run(["systemctl", "--user", "show", "-P", "ControlGroup", UNIT], capture_output=True, text=True, check=True).stdout.strip()
     else:
         args = [*t.args, "--security-opt", f"seccomp={seccomp()}"] if name == "wigolo" else t.args
         docker("run", "-d", "--name", f"cost-{name}", "-p", f"127.0.0.1:{t.port}:{t.mcp_port}", *args, WIGOLO if name == "wigolo" else t.image, *t.command)
-        boxes = [f"cost-{name}"]
+        where = f"system.slice/docker-{docker('inspect', '-f', '{{.Id}}', f'cost-{name}')}.scope"
     for _ in range(90):
         try:
-            return [docker("inspect", "-f", "{{.Id}}", b) for b in boxes], Mcp(f"http://127.0.0.1:{t.port}/mcp")
+            return Path("/sys/fs/cgroup", where.lstrip("/")), Mcp(f"http://127.0.0.1:{t.port}/mcp")
         except OSError:
             time.sleep(1)
     sys.exit(f"{name} did not start")
@@ -72,8 +76,9 @@ def start(name, wait=True):
 
 def stop(name):
     if name == "miga":
-        docker("compose", "-p", "cost", "down", "-v", check=False)
-    docker("rm", "-fv", f"cost-{name}", check=False)
+        subprocess.run(["systemctl", "--user", "stop", UNIT], capture_output=True)
+    else:
+        docker("rm", "-fv", f"cost-{name}", check=False)
 
 
 def seccomp():
@@ -84,21 +89,18 @@ def seccomp():
 
 
 class Meter:
-    """Memory as `docker stats` counts it (without the disk cache that can be let go) and processor time, of several containers together."""
+    """Memory as `docker stats` counts it (without the disk cache that can be let go) and processor time."""
 
-    def __init__(self, ids):
-        self.dirs, self.top, self.on = [Path(f"/sys/fs/cgroup/system.slice/docker-{i}.scope") for i in ids], 0, True
+    def __init__(self, folder):
+        self.folder, self.top, self.on = folder, 0, True
         threading.Thread(target=self.watch, daemon=True).start()
 
     def memory(self):
-        total = 0
-        for d in self.dirs:
-            stat = dict(line.split() for line in (d / "memory.stat").read_text().splitlines())
-            total += int((d / "memory.current").read_text()) - int(stat["inactive_file"])
-        return total / 1e6
+        stat = dict(line.split() for line in (self.folder / "memory.stat").read_text().splitlines())
+        return (int((self.folder / "memory.current").read_text()) - int(stat["inactive_file"])) / 1e6
 
     def cpu(self):
-        return sum(int((d / "cpu.stat").read_text().split()[1]) for d in self.dirs) / 1e6
+        return int((self.folder / "cpu.stat").read_text().split()[1]) / 1e6
 
     def watch(self):
         while self.on:
@@ -133,12 +135,12 @@ def look_up(name, client, query):
     return ask(client, "scrape_urls", {"items": [{"url": u, "query": query} for u in urls]})[:2] if urls else (text, True)
 
 
-def weight(rounds):
+def weight(rounds, names=tuple(TOOLS)):
     turn = threading.Lock()     # one search at a time: they share the connection that the engines see
 
     def one(name, k):
-        ids, client = start(name)
-        m = Meter(ids)
+        folder, client = start(name)
+        m = Meter(folder)
         time.sleep(60)
         row = {"tool": name, "round": k, "started": round(m.memory())}
         read = m.during(lambda: [ask(client, *TOOLS[name].call(u)) for u in PAGES])
@@ -166,11 +168,12 @@ def weight(rounds):
         print(json.dumps(row), flush=True)
         return row
 
-    rows = []
+    file = OUT / "weight.json"
+    rows = [r for r in json.loads(file.read_text()) if r["tool"] not in names] if file.exists() else []
     for k in range(rounds):
         with ThreadPoolExecutor() as pool:
-            rows += pool.map(lambda n: one(n, k), TOOLS)
-        (OUT / "weight.json").write_text(json.dumps(rows, indent=1))
+            rows += pool.map(lambda n: one(n, k), names)
+        file.write_text(json.dumps(rows, indent=1))
 
 
 def search(n, rows=None, ways=tuple(WAYS)):
@@ -261,7 +264,7 @@ if __name__ == "__main__":
     action, *more = sys.argv[1:] or [""]
     OUT.mkdir(parents=True, exist_ok=True)
     if action == "weight":
-        weight(int(more[0]) if more else 3)
+        weight(int(more[0]) if more else 3, more[1:] or tuple(TOOLS))
     elif action == "search":
         search(int(more[0]) if more and "," not in more[0] else 40, [int(x) for x in more[0].split(",")] if more and "," in more[0] else None,
                tuple(os.environ["WAYS"].split("|")) if "WAYS" in os.environ else tuple(WAYS))
