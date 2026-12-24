@@ -366,8 +366,12 @@ def _disconnect_hermes():
     shutil.rmtree(FOLDERS["hermes"](), ignore_errors=True)
 
 
+SLOW = "  openclaw takes several seconds for each change, and there are a few..."
+
+
 def _connect_openclaw(url):
     run, copy = _program("openclaw"), HOME / ".plugins" / "openclaw"
+    _say(SLOW)
     _remember("openclaw", run)
     known = run("plugins", "install", "--help")
     options = [o for o in ("--force", "--accept-capabilities") if re.search(rf"(?<!\S){o}\b", known)]
@@ -376,7 +380,6 @@ def _connect_openclaw(url):
     # From a copy that stays in the same place: some versions write down where it came from, and the package's folder changes with every update.
     shutil.rmtree(copy, ignore_errors=True)
     _copy_plugin("openclaw", copy)
-    _say("  Installing the plugin in openclaw, which takes a while...")
     run("plugins", "install", copy, *options)
     (provider, *_), (fetch, *_) = SETTINGS["openclaw"]
     tools = "web_search and local_web_read"
@@ -407,6 +410,7 @@ def _uninstall(run):
 
 def _disconnect_openclaw():
     run = _program("openclaw")
+    _say(SLOW)
     _put_back("openclaw", run)
     _uninstall(run)
 
