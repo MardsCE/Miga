@@ -74,11 +74,12 @@ def from_docker():
     def compose(*command):
         return background._run("docker", "compose", "--project-directory", str(home.HOME), "-f", str(file), *command, check=False).returncode == 0
     if not compose("stop"):
+        print(f"! There is a Miga in Docker, which does not answer now. When it does, delete that one: docker compose -f {file} down --volumes --rmi all")
         return lambda: None, lambda: None
 
     def forget():
-        if compose("down", "--volumes"):
-            print("✓ The version that ran in Docker is gone. Its images stay until you run: docker image prune -a")
+        if compose("down", "--volumes", "--rmi", "all"):
+            print("✓ The version that ran in Docker is gone, and so are its images")
         for name in ("compose.yml", "install.sh"):
             (home.HOME / name).unlink(missing_ok=True)
     return forget, lambda: compose("start")

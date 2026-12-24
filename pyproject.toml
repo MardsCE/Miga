@@ -45,6 +45,10 @@ miga = "miga.__main__:main"
 requires = ["uv_build>=0.11,<0.13"]
 build-backend = "uv_build"
 
+[tool.uv]
+# The last one that its authors compile for Macs with an Intel processor.
+constraint-dependencies = ["cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'"]
+
 [tool.uv.build-backend]
 module-name = "miga"
 module-root = ""
