@@ -118,8 +118,13 @@ def the_only_one():
 
 
 # ── Who starts it ──
-def _run(*command, check=True):
-    r = subprocess.run(command, capture_output=True, text=True, errors="replace", creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+def _run(*command, check=True, wait=60):
+    """No answer in `wait` seconds is a failure like any other: nobody should be left looking at an installer that does nothing."""
+    try:
+        r = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=wait,
+                           creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+    except subprocess.TimeoutExpired:
+        r = subprocess.CompletedProcess(command, 1, "", f"no answer in {wait} seconds")
     if check and r.returncode:
         raise Problem(f"{' '.join(command[:3])}: {(r.stderr or r.stdout).strip()[:300]}")
     return r

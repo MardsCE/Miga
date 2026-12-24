@@ -62,6 +62,14 @@ class Goodbye(Folder):
         self.assertFalse(self.home.exists())
 
 
+class Patience(unittest.TestCase):
+    def test_a_program_that_hangs_is_a_failure(self):
+        hang = [sys.executable, "-c", "import time; time.sleep(30)"]
+        self.assertTrue(background._run(*hang, check=False, wait=0.5).returncode)
+        with self.assertRaisesRegex(background.Problem, "no answer"):
+            background._run(*hang, wait=0.5)
+
+
 class OnlyOne(Folder):
     def test_a_second_one_is_told_so(self):
         self.assertIsNone(background.pid())

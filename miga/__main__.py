@@ -42,7 +42,7 @@ def main():
     args = sys.argv[1:]
     for out in (sys.stdout, sys.stderr):        # on Windows, what goes to another program would be written in the alphabet of the system
         if out:     # there is none without a window
-            out.reconfigure(encoding="utf-8", errors="replace")
+            out.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     if "--home" in args:        # Windows starts it from a place where no variable can be set
         at = args.index("--home")
         os.environ["MIGA_HOME"] = args[at + 1]

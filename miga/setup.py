@@ -72,7 +72,7 @@ def from_docker():
         return lambda: None, lambda: None
 
     def compose(*command):
-        return background._run("docker", "compose", "--project-directory", str(home.HOME), "-f", str(file), *command, check=False).returncode == 0
+        return background._run("docker", "compose", "--project-directory", str(home.HOME), "-f", str(file), *command, check=False, wait=120).returncode == 0
     if not compose("stop"):
         print(f"! There is a Miga in Docker, which does not answer now. When it does, delete that one: docker compose -f {file} down --volumes --rmi all")
         return lambda: None, lambda: None
