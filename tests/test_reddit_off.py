@@ -87,6 +87,7 @@ class Off(Base):
 
     async def test_a_search_keeps_its_snippets_and_reads_other_pages(self):
         rd = self.site()
+        await rd.workers.warm()
         results = [{"url": u, "title": "t", "content": "a snippet"} for u in LINKS] + [{"url": "https://example.org/perceptron", "content": "c"}]
         info = await rd.add_passages("perceptron rosenblatt", results)
         self.assertEqual(self.asked, ["https://example.org/perceptron"])

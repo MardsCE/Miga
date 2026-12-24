@@ -134,7 +134,9 @@ class Reading(Base):
     async def test_a_snippet_the_passages_repeat_is_marked(self):
         results = [{"url": f"https://x.test/{i}", "content": c} for i, c in enumerate((
             "The perceptron was introduced by Frank Rosenblatt in 1957", "The perceptron was introduced by Frank Rosenblatt in 1958", ""))]
-        await self.reader(lambda q: reply(PAGE.replace("</h1>", f"</h1><p>Page {q.url.path[1:]} on machines that learn.</p>"))).add_passages("who introduced the perceptron", results)
+        rd = self.reader(lambda q: reply(PAGE.replace("</h1>", f"</h1><p>Page {q.url.path[1:]} on machines that learn.</p>")))
+        await rd.workers.warm()
+        await rd.add_passages("who introduced the perceptron", results)
         self.assertEqual([x.get("repeated") for x in results], [True, False, False])     # another year is news, and nothing was not said
 
     async def test_clear_failures_are_not_cached(self):
@@ -227,6 +229,7 @@ class Archive(Base):
 class Limits(Base):
     async def test_a_hung_page_is_cut_and_the_next_one_works(self):
         rd = self.reader(lambda q: reply(PAGE), archive=False, workers=1)
+        await rd.workers.warm()
         with mock.patch.object(r, "extract", hang), mock.patch.object(r, "EXTRACT_S", 1.0):
             t = time.monotonic()
             with self.assertRaisesRegex(r.Failure, "too complex"):
@@ -271,7 +274,9 @@ class Limits(Base):
             n = int(q.url.host[1])
             return reply("no", 404) if n == 0 else reply(menus) if n == 1 else reply(PAGE)
         results = [{"url": f"https://p{n}.example.org/"} for n in range(6)]
-        info = await self.reader(answer).add_passages("perceptron", results, pages=3)
+        rd = self.reader(answer)
+        await rd.workers.warm()
+        info = await rd.add_passages("perceptron", results, pages=3)
         self.assertEqual((info["read"], info["failed"]), (3, 2))
         self.assertEqual({n for n, r_ in enumerate(results) if "passages" in r_} - {2, 3, 4}, set())
 
@@ -302,6 +307,7 @@ class Limits(Base):
 
     async def test_pages_downloaded_ahead_take_the_place_of_those_that_fail(self):
         rd, asked = self.site(broken={0, 2, 3})
+        await rd.workers.warm()
         info = await rd.add_passages("perceptron", self.results(12))
         self.assertEqual((info["read"], info["failed"]), (6, 3))
         self.assertEqual(sorted(asked), list(range(9)))         # only the third failure needed one more
@@ -340,12 +346,16 @@ class Limits(Base):
 
     async def test_a_search_that_wants_one_page_reads_the_first(self):
         rd, asked = self.site(slow={0}, delay=0.3)
+        await rd.workers.warm()
         results = self.results(3)
         await rd.add_passages("perceptron", results, pages=1)
         self.assertEqual((asked, "passages" in results[0]), ([0], True))
 
     async def test_a_search_does_not_go_back_to_a_site_that_turned_it_away(self):
         app = "<html><body><div id=root></div><script src=/a.js></script></body></html>"
+        workers = r.Workers(2)
+        self.addCleanup(workers.close)
+        await workers.warm()
         for name, answer, visits in (("refused", lambda: reply("no", 403), 1), ("challenge", lambda: reply("wait", 202), 1), ("empty without JavaScript", lambda: reply(app), 2),
                                      ("too fast", lambda: reply("slow down", 429, **{"retry-after": "60"}), 1), ("page gone", lambda: reply("no", 404), 4), ("our own connection", None, 4)):
             with self.subTest(name):
@@ -363,11 +373,11 @@ class Limits(Base):
                 with mock.patch.object(r.time, "time", lambda: clock[0]):
                     for i in range(4):
                         rd = r.Reader(cache, httpx.AsyncClient(transport=httpx.MockTransport(respond)))        # a new one each time: a restart does not forget
+                        rd.workers = workers
                         results = [{"url": u} for u in ("https://www.youtube.com/watch?v=1", f"https://wall.test/{i}", "https://a.test/", "https://b.test/")]
                         info = await rd.add_passages("perceptron", results, pages=2)
                         self.assertEqual((info["read"], "passages" in results[1]), (2, False))
                         await rd.http.aclose()
-                        rd.workers.close()
                     self.assertEqual(len(asked), visits)
                     if name == "too fast":
                         clock[0] += 61
