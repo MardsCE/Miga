@@ -57,7 +57,7 @@ def main():
             case "setup":
                 from .setup import setup
                 setup(rest)
-            case "start": background.start(); status()
+            case "start": background.register(); background.start(); status()
             case "stop": background.stop(); print("✓ Stopped. It starts again with: miga start")
             case "restart": background.stop(); background.start(); status()
             case "log": print(background.told(50))

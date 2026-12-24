@@ -15,7 +15,8 @@ HOME = Path(os.environ.get("MIGA_HOME") or Path.home() / ".miga").absolute()
 BIN, APP, SEARXNG, DATA, LOG = (HOME / name for name in ("bin", "app", "searxng", "data", "log"))
 # As people write them, and as the service reads them. In the container, compose.yml does this.
 SETTINGS = {"MIGA_BIND": "LISTEN", "MIGA_PORT": "PORT", "MIGA_HOSTS": "HOSTS", "MIGA_ENGINES": "ENGINES", "MIGA_CACHE_HOURS": "CACHE_HOURS",
-            "MIGA_ARCHIVE": "ARCHIVE", "MIGA_REDDIT": "REDDIT", "MIGA_CONTACT": "CONTACT"}
+            "MIGA_ARCHIVE": "ARCHIVE", "MIGA_REDDIT": "REDDIT", "MIGA_CONTACT": "CONTACT",
+            "MIGA_SEARXNG_URL": "SEARXNG_URL"}
 
 
 def written():

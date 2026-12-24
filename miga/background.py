@@ -157,8 +157,10 @@ def _quoted(s):
 
 
 def register():
-    """From now on it starts by itself. Returns what a person should know about it, if anything."""
+    """From now on it starts by itself, unless MIGA_AUTOSTART=0. Returns what a person should know about it, if anything."""
     home.private(home.LOG)
+    if {**home.written(), **os.environ}.get("MIGA_AUTOSTART") == "0":
+        return unregister()
     if WINDOWS:
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
@@ -186,8 +188,9 @@ def register():
 def unregister():
     if WINDOWS:
         import winreg
-        with contextlib.suppress(FileNotFoundError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-            winreg.DeleteValue(key, NAME)
+        with contextlib.suppress(FileNotFoundError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_ALL_ACCESS) as key:
+            if str(home.HOME) in winreg.QueryValueEx(key, NAME)[0]:
+                winreg.DeleteValue(key, NAME)
     elif MAC and _registered():
         _agent().unlink()
     elif _registered():

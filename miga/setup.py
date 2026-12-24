@@ -89,7 +89,7 @@ def older():
     here = Path(sys.prefix)
     if here.parent == home.APP:
         for other in home.APP.iterdir():
-            if other != here:
+            if other != here and other.is_dir():
                 shutil.rmtree(other, ignore_errors=True)
 
 
@@ -105,8 +105,17 @@ def works():
           f"! Miga is running, but the search engines are not answering this network right now. Details: {url}/health")
 
 
+def before():
+    """The Python of the version that was in use, if there is one, or None."""
+    with contextlib.suppress(OSError):
+        there = Path((home.APP / "current").read_text(encoding="utf-8"))
+        python = there / Path(sys.executable).relative_to(sys.prefix)
+        return python if python.exists() and there != Path(sys.prefix) else None
+
+
 def setup(agents):
     compiled()
+    old = before()
     if background.pid() is not None:
         background.stop()
     forget, bring_back = from_docker()
@@ -114,12 +123,19 @@ def setup(agents):
         if background.answers():
             raise background.Problem(f"another Miga is running at {home.address()}, maybe in Docker. Stop it first: docker compose -p miga down")
         free_port()
-        note = None if {**home.written(), **os.environ}.get("MIGA_AUTOSTART") == "0" else background.register()
+        note = background.register()
         background.start()
     except BaseException:
+        with contextlib.suppress(background.Problem):
+            background.stop()
+        background.unregister()
+        if old:
+            subprocess.run([old, "-m", "miga", "start"], env={**os.environ, "MIGA_HOME": str(home.HOME)}, stdout=subprocess.DEVNULL)
         bring_back()
         raise
     command()
+    home.private(home.APP)
+    (home.APP / "current").write_text(sys.prefix, encoding="utf-8")
     forget()
     works()
     if note:
@@ -136,9 +152,9 @@ def uninstall():
     # What is ours and not the whole folder: somebody may have pointed MIGA_HOME at one that holds other things.
     if background.WINDOWS:      # nobody can delete the program that is running, so another one does it in a moment
         names = ",".join(f"'{n}'" for n in OURS)
-        subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                          f"Start-Sleep 2; foreach ($n in {names}) {{ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $env:MIGA_GONE $n) }}; "
-                          "[IO.Directory]::Delete($env:MIGA_GONE)"], env={**os.environ, "MIGA_GONE": str(home.HOME)}, cwd=Path.home(),
+        delete = (f"Start-Sleep 2; foreach ($n in {names}) {{ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $env:MIGA_GONE $n) }}; "
+                  "[IO.Directory]::Delete($env:MIGA_GONE)")
+        subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", delete], env={**os.environ, "MIGA_GONE": str(home.HOME)}, cwd=Path.home(),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
     else:
         for name in OURS:
