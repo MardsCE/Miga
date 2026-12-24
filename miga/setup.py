@@ -3,6 +3,7 @@ import compileall
 import contextlib
 import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -63,7 +64,8 @@ def _busy(path):
 
 def compiled():
     """Otherwise the first start, and the first page, would wait for it. uv can do it, but it takes ten times longer: it opens a Python for each core."""
-    compileall.compile_dir(sysconfig.get_path("purelib"), quiet=2, workers=min(8, os.cpu_count() or 1))
+    # The tests of other libraries are of no use here, and on Windows one of them would greet whoever installs with a warning.
+    compileall.compile_dir(sysconfig.get_path("purelib"), quiet=2, workers=min(8, os.cpu_count() or 1), rx=re.compile(r"[\\/]tests?[\\/]"))
     compileall.compile_dir(os.path.join(sysconfig.get_path("stdlib"), "encodings"), quiet=2)        # what reads the pages needs them, and could not save them
 
 

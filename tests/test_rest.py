@@ -24,6 +24,7 @@ SERVICE = """if 1:
     listening.bind(("127.0.0.1", 0))
     server = s.Server(service.app())
     print(listening.getsockname()[1], flush=True)
+    signal.signal(signal.SIGINT, signal.default_int_handler)        # a shell starts what it leaves in the background without it
     how = {"should_exit": lambda: setattr(server, "should_exit", True),
            "signal": lambda: signal.pthread_kill(threading.get_ident(), signal.SIGTERM)}      # one that does not interrupt the thread that sleeps
     if sys.argv[1:]:

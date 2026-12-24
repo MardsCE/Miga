@@ -13,6 +13,7 @@ import sqlite3
 import sys
 import threading
 import types
+import warnings
 
 
 class Disposable(sqlite3.Connection):
@@ -81,6 +82,7 @@ def main(folder):
     from werkzeug.serving import make_server        # the one SearXNG brings: half the memory of the one in its container
 
     read_ahead()
+    warnings.filterwarnings("ignore", message=r"\s*Proactor event loop")       # on Windows curl_cffi opens one more thread, and says so in the log
     key = secrets.token_urlsafe(24)
     server = make_server("127.0.0.1", 0, only_with(key, app), threaded=True)
     threading.Thread(target=server.serve_forever, args=(3600,), daemon=True).start()

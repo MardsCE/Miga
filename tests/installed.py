@@ -104,6 +104,7 @@ def install(env, *names, well=True):
     r = subprocess.run(how, env={**env, "SCRIPT": str(ROOT / "dist/install.ps1"), "MIGA_AGENTS": " ".join(names)}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400)
     print(r.stdout, r.stderr, sep="", end="")
     check(f"the installer ends {'well' if well else 'saying that it failed'}, in {time.monotonic() - began:.0f} s", (r.returncode == 0) == well, r.stdout + r.stderr)
+    check("without warnings that are not ours", "Warning" not in r.stdout + r.stderr, r.stdout + r.stderr)
 
 
 def spoiled():
@@ -169,9 +170,12 @@ def main():
         # The engines may refuse this network, but SearXNG has to be there to say so.
         check(f"it searches: {len(found.get('results', ()))} results", found.get("results") or "searxng:" not in str(found), found)
 
+        log = home / "log/miga.log"
+        said = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        check("nor does its log complain about that", "Proactor" not in said, said)
+
         first = listener()
         os.kill(first, signal.SIGTERM if WINDOWS else signal.SIGKILL)      # on Windows both are the same: it ends there and then
-        log = home / "log/miga.log"
         check("killed, it comes back", until(lambda: answers() and listener() != first), log.read_text(errors="replace")[-1500:] if log.exists() else "")
 
         lines = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
