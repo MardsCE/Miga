@@ -294,9 +294,40 @@ A model that reads text from the internet chooses the URLs, so:
 - It only connects to public addresses, checked on the connection itself and on every redirect. Never `localhost` or the
   home network.
 - Requests with an unknown `Host` or `Origin` are rejected, so that a page open in your browser cannot use the service.
-- The container runs unprivileged, read-only and with a memory limit.
+- What parses pages [gives up its permissions](#if-a-page-takes-over-what-reads-it) before it receives one. The container, if there is one, runs unprivileged,
+  read-only and with a memory limit.
 - Everything returned is marked as untrusted content. That helps the agent, but it does **not eliminate** prompt injection.
 - There is no password. By default only this machine can reach it.
+
+### If a page takes over what reads it
+Pages and PDFs are parsed by code written in C (`lxml`, among others), and a hole in it could let a page run code of its own. Without Docker that code would have
+your permissions. So each process that parses gives up, before its first page, what it does not need (`miga/jail.py`). It asks for no administrator, and it cannot be undone.
+
+| It could... | Linux | macOS | Windows | only a container, as in 0.2.0 |
+|---|---|---|---|---|
+| read your files | no | no | **yes** | no, but it could read the cache |
+| write, change or delete them | no | no | no (1) | no, but it could change the cache |
+| use the network, your home's included | no | no | **do not count on it** (2) | **yes** |
+| start programs | no | no | no | only those in the container |
+| reach into other programs | no | no | no | only Miga |
+
+1. Except where Windows keeps no permissions, such as a USB stick in FAT, or in folders shared over the network.
+2. Windows may refuse it, but it does not promise to, so neither does Miga. So there, a page like that could read a file and send it: for your files, a container is safer.
+
+- **How.** On Linux, Landlock leaves only the folders of Python and its packages in sight, and a filter allows fewer than 70 of its 386 system calls; none of them opens
+  a connection or starts a program. On macOS it is the sandbox that browsers use. On Windows, the lowest integrity level, that of the pages in Chrome, with no
+  privileges and a limit of one process. With Docker, a process has the two things, the container and this.
+- **What is left, on every system.** It could lie about the pages it reads until it is replaced, after 40 at most. It could see what Miga was started with, such as
+  environment variables, and learn whether a file exists if it guesses its name. And a hole in the system itself could get it out.
+- **What is not closed in.** The service, which downloads the pages and writes the cache, and SearXNG. In a container they are; without one they have your permissions.
+  SearXNG only reads the answers of four search engines, but it needs the network, notes on the disk and the names of the internet, which each system looks up in its own way.
+  A permission too few there would look like engines that fail, and searches would stop for a reason nobody could see.
+- **If the system does not have one of the parts, pages are read all the same**, and Miga says so: a line in its log, another in its home page, and `parsers` in `/health`, with what
+  could be done and why. It happens on Linux before 5.13, or where Landlock was left out, as in Raspberry Pi OS: there it could read files, and nothing else.
+- **What it costs.** 3 ms each time a process opens, while the page downloads, and 2 or 3 MB in all. Parsing takes the same. On Linux, 4,019 pages and PDFs gave the
+  same text with it and without it, byte by byte: real ones, in 28 encodings, encrypted, damaged and very long.
+
+`python -m evals.processes` tries it from inside on your computer, and `tests/test_jail.py` on the three systems.
 
 **Privacy.** There are no accounts or keys, but searches are not anonymous: the search engines and the sites it reads see your
 IP address, like with a browser. Searches and pages stay on your disk until they expire; `~/.miga/bin/miga uninstall` deletes
@@ -311,7 +342,7 @@ them.
 | `POST /read` | `{"urls": [...]}`, up to 10 at once |
 | `/mcp` | Tools `web_search` and `web_read` (streamable HTTP) |
 | `POST /v2/scrape`, `/v2/search` (and `/v1`) | For programs written for Firecrawl: Markdown only; any key ([more](connect.md#anything-that-takes-a-firecrawl-address)) |
-| `GET /health` | 503 when it can no longer search; details per engine |
+| `GET /health` | 503 when it can no longer search; details per engine. `parsers` tells what the processes that parse pages [cannot do](#if-a-page-takes-over-what-reads-it), and what they could |
 | `GET /` | The same for people, and the addresses to give to an agent. With `q=` it searches, like SearXNG |
 
 Not supported from SearXNG's API: HTML output and categories other than `general` (images, news, videos...). Both return 400.

@@ -135,7 +135,7 @@ class Service:
         return JSONResponse(r[0], 200 if "error" not in r[0] else 400 if r[0]["blocked_url"] else 502)
 
     async def http_health(self, request):
-        h = {**self.engine.health(), "reads": dict(self.reader.counts)}
+        h = {**self.engine.health(), "reads": dict(self.reader.counts), "parsers": self.reader.workers.protection()}
         return JSONResponse(h, 200 if h["ok"] else 503)
 
     async def http_home(self, request):
@@ -144,6 +144,8 @@ class Service:
         h, here = self.engine.health(), str(request.base_url).rstrip("/")
         rows = [f"  {n:<12}{'ready' if e['available'] else f'resting {e['cooldown_s']} s'}{f' ({e['error']})' if e['error'] else ''}"
                 for n, e in h["engines"].items()]
+        if could := (self.reader.workers.protection() or {}).get("could"):
+            rows += ["", f"  What parses pages could {', '.join(could)}. {here}/health says why."]
         return PlainTextResponse("\n".join([
             f"Miga is running and {'can search' if h['ok'] else 'CANNOT search right now'}.", "", *rows, "",
             "Address for an agent that speaks...", f"  MCP         {here}/mcp", f"  SearXNG     {here}",

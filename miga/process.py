@@ -11,16 +11,18 @@ On Windows the processes share nothing, so each one pays for what this module im
 import contextlib
 import ctypes
 import functools
+import json
 import signal
 import struct
 import sys
 
 # The hardest pages that can be read in time needed 460 MB. With four processes, it adds up to the 3 GB that the container allows.
 MEMORY = 768 << 20
+OPEN_S = 60             # loading the parsers takes half a second, and much more on a slow disk with an antivirus
 LATE_S = 5              # how long after its time was up a page that hangs is cut if there is no service left to do it
 
 JOB_LIMITS = 9          # JobObjectExtendedLimitInformation
-PROCESS_MEMORY, NO_CRASH_DIALOG, KILL_ON_CLOSE = 0x100, 0x400, 0x2000
+PROCESSES, PROCESS_MEMORY, NO_CRASH_DIALOG, KILL_ON_CLOSE = 0x8, 0x100, 0x400, 0x2000
 
 
 class NotParsed(Exception):
@@ -32,26 +34,27 @@ def extract(*page):
     return extract(*page)
 
 
-def job_limits(flags, memory=0):
-    """A JOBOBJECT_EXTENDED_LIMIT_INFORMATION with only these two fields."""
-    return struct.pack("16xI92xQ24x", flags, memory)
+def job_limits(flags, memory=0, processes=0):
+    """A JOBOBJECT_EXTENDED_LIMIT_INFORMATION with only these three fields."""
+    return struct.pack("16xI20xI68xQ24x", flags, processes, memory)
 
 
-def join_job(flags, memory=0):
-    """Windows: puts this process, and those it starts from now on, in a new group with these limits. The group lasts as long as this process:
-    nobody else has the handle, which is left open on purpose."""
+def join_job(flags, memory=0, processes=0):
+    """Windows: puts this process, and those it starts from now on, in a new group with these limits, for as long as it lives."""
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateJobObjectW.restype = kernel.GetCurrentProcess.restype = ctypes.c_void_p
-    job, me, limits = ctypes.c_void_p(kernel.CreateJobObjectW(None, None)), ctypes.c_void_p(kernel.GetCurrentProcess()), job_limits(flags, memory)
+    job, me, limits = ctypes.c_void_p(kernel.CreateJobObjectW(None, None)), ctypes.c_void_p(kernel.GetCurrentProcess()), job_limits(flags, memory, processes)
     if not (job and kernel.SetInformationJobObject(job, JOB_LIMITS, limits, len(limits)) and kernel.AssignProcessToJobObject(job, me)):
         raise ctypes.WinError(ctypes.get_last_error())
+    if not flags & KILL_ON_CLOSE:       # the limits stay, and without the handle this process cannot change them
+        kernel.CloseHandle(job)
 
 
 @functools.cache
 def take_along():
     """Windows: every process that this one starts from now on ends with it, even when it is killed. On the other systems, see `serve`."""
     if sys.platform == "win32":
-        join_job(KILL_ON_CLOSE)
+        join_job(KILL_ON_CLOSE)         # its handle stays open on purpose: the system closes it when this process ends, however it ends
 
 
 def limit_memory():
@@ -98,28 +101,31 @@ def give_back():
     _return()
 
 
-def serve(pipe):
-    """Parses the pages that come through the pipe, one after another, until the other end closes."""
+def serve(pipe, jailed=True):
+    """Parses the pages that come through the pipe, one after another, until the other end closes.
+
+    It answers in JSON: what `pipe.send` writes can run code when it is received, and a page that took over this process would be in the service too."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # Ctrl+C reaches everything in the terminal, and it is for the service to decide
     limit_memory()
-    from . import extract       # noqa: F401
+    from . import extract, jail     # noqa: F401
     with contextlib.suppress(EOFError, OSError):        # the service is gone
-        pipe.send("ready")
+        pipe.send_bytes(_answer(OPEN_S, jail.shut if jailed else list, ()))
         while True:
-            pipe.send(_answer(*pipe.recv()))        # with no name for the page, which would be kept until the next one
+            pipe.send_bytes(_answer(*pipe.recv()))      # with no name for the page, which would be kept until the next one
 
 
 def _answer(timeout, fn, args):
-    """(True, what fn returns) or (False, the exception)."""
+    """[None, what fn returns] or [the kind of failure, what it says]"""
     _cut_after(timeout + LATE_S)
     try:
-        return True, fn(*args)
+        answer = None, fn(*args)
     except ValueError as e:
-        return False, ValueError(str(e))
-    except Exception as e:      # only its name: to receive the rest, the service would have to load the parser it comes from
-        return False, NotParsed(type(e).__name__)
+        answer = "ValueError", str(e)
+    except Exception as e:
+        answer = "NotParsed", type(e).__name__
     finally:
         _cut_after(0)
+    return json.dumps(answer).encode()
 
 
 def _cut_after(seconds):

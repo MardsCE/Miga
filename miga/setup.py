@@ -64,6 +64,7 @@ def _busy(path):
 def compiled():
     """Otherwise the first start, and the first page, would wait for it. uv can do it, but it takes ten times longer: it opens a Python for each core."""
     compileall.compile_dir(sysconfig.get_path("purelib"), quiet=2, workers=min(8, os.cpu_count() or 1))
+    compileall.compile_dir(os.path.join(sysconfig.get_path("stdlib"), "encodings"), quiet=2)        # what reads the pages needs them, and could not save them
 
 
 def from_docker():
