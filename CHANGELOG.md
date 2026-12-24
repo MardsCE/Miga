@@ -8,7 +8,8 @@ stops the version that ran in Docker, keeps your settings, and deletes that vers
 - One command on each system, Windows included, with no administrator and nothing to install first. It downloads about 120 MB instead of 176, and takes 230 MB of disk instead of 480.
 - `miga connect` and `miga disconnect` work the same on the three systems, with nine agents. They keep the comments of the files they edit.
 - An update is first tried at another address, while the version you have is still at work. If it fails, nothing has been touched.
-- SearXNG opens when somebody is going to search, and closes after 15 minutes without searches.
+- With nobody asking, it hardly uses the processor: in Docker, 0.16% of one core instead of 1%. The server sleeps until somebody asks, and SearXNG wakes up twice a second instead
+  of ten times for each engine it has used. Without Docker, SearXNG also closes after 15 minutes without searches.
 
 **Finds more**
 - It also looks for fragments of words when it chooses what to bring of a page, so it finds an answer written in another form or in a similar language. In 1,185 questions with

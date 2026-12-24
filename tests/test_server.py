@@ -6,12 +6,11 @@ import unittest
 from unittest import mock
 
 import httpx
-import uvicorn
 from mcp import Client
 
 from miga.reader import Reader
 from miga.search import Cache, Scheduler, Search
-from miga.server import Service, listen, show_page, show_results
+from miga.server import Server, Service, listen, show_page, show_results
 from tests.test_reader import PAGE, reply
 
 
@@ -31,7 +30,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
         self.service = service
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
-        server = uvicorn.Server(uvicorn.Config(service.app(), log_level="error"))
+        server = Server(service.app())
         t = asyncio.create_task(server.serve([s]))
         while not server.started:
             await asyncio.sleep(0.02)

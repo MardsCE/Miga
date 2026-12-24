@@ -27,7 +27,7 @@ search:
     recaptcha_SearxEngineCaptcha: 0
 
 outgoing:
-  request_timeout: 4.0
+  request_timeout: 3.75     # on Linux its timers may be half a second late, so one that hangs is given up after 4 s on average
   max_request_timeout: 10.0
 
 # Only the ones that answer something. The one that cleans addresses is left out: it downloads its rules from a third party at every start,

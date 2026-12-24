@@ -318,6 +318,24 @@ Everything is in `~/.miga`, or in the folder that `MIGA_HOME` says, and only its
 - **What happens on each system is tested** with every change: the same program installs it on six kinds of machine, searches, reads, kills it, updates it, gives it an update that
   does not work, uninstalls it, and looks at what is left ([installed.py](../tests/installed.py)).
 
+## At rest
+An agent searches now and then, so the service spends nearly all its time waiting. With nobody asking, both containers together use 0.16% of one processor core, and
+before this was looked into, 1%. Percentages of one core, medians of windows of 10 minutes:
+
+| | just started: before → now | after 12 pages and 4 searches |
+|---|---|---|
+| Miga's server | 0.34 → 0.05 | 0.32 → 0.04 |
+| SearXNG | 0.35 → 0.10 | 0.67 → 0.12 |
+
+- **The server sleeps until somebody asks.** Uvicorn, the HTTP server, woke up ten times a second to see whether it had to stop. Now it is told.
+- **SearXNG wakes up twice a second.** Its network library keeps a timer of a tenth of a second for each engine it has asked, and one more after each connection that
+  failed, until it restarts: after 20 refused connections it used 2.6% of a core doing nothing. No setting turns that off, but Linux can be told that the timers of a program
+  may be up to half a second late, and then they fire together. An answer that arrives does not wait: 1,144 searches against fake engines took the same with and without it.
+  Giving up on an engine that hangs does, so its limit is 3.75 s to end up, on average, at the 4 s of before.
+- **Docker checks each container every 80 seconds.** Starting a process inside a container costs some 40 ms whatever it does, and now that is all that the server uses and
+  almost half of what SearXNG does. A single check decides, with 25 s to answer: a SearXNG that hangs is noticed after 65 s on average (30 to 100). With one every 30 s that had to
+  fail three times, it was 90 (77 to 103).
+
 ## Security
 A model that reads text from the internet chooses the URLs, so:
 - It only connects to public addresses, checked on the connection itself and on every redirect. Never `localhost` or the

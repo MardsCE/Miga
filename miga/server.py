@@ -17,6 +17,7 @@ import socket
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from email.utils import formatdate
 from typing import Annotated, Literal
 
 import uvicorn
@@ -28,6 +29,8 @@ from pydantic import Field
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.routing import Mount, Route
+from uvicorn.config import STARTUP_FAILURE
+from uvicorn.server import HANDLED_SIGNALS, ServerState
 
 from . import firecrawl
 from .reader import Failure, NotAllowed, Reader, caveats, in_content
@@ -272,6 +275,52 @@ def listen(hosts, port):
         yield s
 
 
+class Dated(ServerState):
+    """The headers that every answer carries, with the time it is when somebody asks."""
+    fixed = ()
+
+    @property
+    def default_headers(self):
+        return [(b"date", formatdate(usegmt=True).encode()), *self.fixed]
+
+    @default_headers.setter
+    def default_headers(self, headers):
+        self.fixed = headers
+
+
+class Server(uvicorn.Server):
+    """Uvicorn wakes up ten times a second to see whether it has to stop, and to write down the time for the next answer. That was most of
+    what the service used at rest. This one sleeps until somebody asks, or tells it to stop."""
+    loop, _should_exit = None, False
+
+    def __init__(self, app, **settings):
+        super().__init__(uvicorn.Config(app, log_level="warning", access_log=False, date_header=False, **settings))
+        self.server_state = Dated()
+
+    @property
+    def should_exit(self):
+        return self._should_exit
+
+    @should_exit.setter
+    def should_exit(self, value):       # it may come from a signal or from another thread
+        self._should_exit = value
+        if value and (loop := self.loop):
+            loop.call_soon_threadsafe(self.told.set)
+
+    async def main_loop(self):
+        self.told, self.loop = asyncio.Event(), asyncio.get_running_loop()
+        # A signal that arrives just before the loop falls asleep would wait for the next request, unless the loop itself is listening.
+        # On Windows it cannot, and there every signal wakes it up already. Outside of the main thread nobody hears them.
+        with contextlib.suppress(NotImplementedError, RuntimeError):
+            for s in HANDLED_SIGNALS:
+                self.loop.add_signal_handler(s, self.handle_exit, s, None)
+        try:
+            if not await self.on_tick(0):       # writes the headers that do not change
+                await self.told.wait()
+        finally:
+            self.loop = None
+
+
 def main():
     pace, searxng = selected_engines(), SearXNG()
     try:
@@ -286,4 +335,8 @@ def main():
                       Reader(Cache(path, "pages", min(ttl, 6 * 3600), max_rows=5000)), searxng)
     sockets = list(listen(LISTEN, PORT))
     print(f"Miga on {', '.join(LISTEN)}, port {PORT}, with {', '.join(pace)}", flush=True)
-    uvicorn.Server(uvicorn.Config(service.app(), log_level="warning", access_log=False)).run(sockets)
+    server = Server(service.app())
+    with contextlib.suppress(KeyboardInterrupt):
+        server.run(sockets)
+    if not server.started:
+        raise SystemExit(STARTUP_FAILURE)

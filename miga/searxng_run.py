@@ -63,6 +63,10 @@ def main(folder):
     except OSError:         # a service may have no standard error
         os.dup2(nothing, 1)
 
+    # For every engine it has asked, and every connection that failed, its network library wakes up ten times a second until it ends. This lets
+    # Linux delay the timers by up to half a second, so all of that happens at once and twice a second. What arrives does not wait.
+    with contextlib.suppress(OSError), open("/proc/self/timerslack_ns", "w") as f:
+        f.write("500000000")
     if sys.platform == "win32":
         pretend("pwd")      # only the text of an error needs it
     # Otherwise it asks git which version it is, and a Mac without git offers to install it.

@@ -99,10 +99,13 @@ time in new containers. Miga's figures include its SearXNG. Medians, with the lo
 | 5 minutes after | 201 MB (194–204) | 788 MB (719–952) | 967 MB (230–1,080) |
 | Processor time, 12 pages | 8 s (8–9) | 341 s (298–352) | 65 s (58–67) |
 | Processor time, 4 searches | 5 s | 67 s (60–86) | 146 s (10–180) |
-| Processor at rest, of one core | 1% | 0.1% | 24% |
+| Processor at rest, of one core | 0.16% (0.16–0.18) | 0.1% | 24% |
 
 `evals/cost.py weight` repeats it. What to know before quoting this:
 - It is the second time, after making searches faster. The first, in the morning, gave nearly the same for Miga: 318 MB at its highest, 196 at rest, 8 s and 5 s.
+- **Miga's processor at rest is from the day after,** 24 December, when [what woke it up](../docs/how-it-works.md#at-rest) was corrected; it was 1%. That time the version
+  before and the one after ran side by side, two copies of each, with 12 local pages and 4 searches against fake engines, and then three windows of 10 minutes in
+  which nobody asked for anything. Before, 0.95 to 1.05%. The other two tools were not measured again.
 - In one of the rounds only 1 of TinySearch's 4 searches brought any text, and that is where its lowest figures come from.
 - **The others do more with it.** wigolo and TinySearch run an embedding model on what they read, and a browser for the pages that need one. Miga counts
   words and opens no browser, so there are pages that it cannot read and they can.

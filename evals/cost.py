@@ -5,7 +5,7 @@
 # ///
 """What each local search service costs: memory, processor, seconds and tokens. All of them called over MCP, as an agent would.
 
-  evals/cost.py weight [ROUNDS] [NAME...]     memory and processor for the same 12 pages and 4 searches (3 rounds, about 10 minutes each)
+  evals/cost.py weight [ROUNDS] [NAME...]     memory and processor for the same 12 pages and 4 searches (3 rounds, about 25 minutes each)
   evals/cost.py search [N]          seconds, tokens and answers found for the same N questions (40, about 40 minutes)
   evals/cost.py score               the tables, from runs/cost/
   WAYS="miga|wigolo, read: 3" evals/cost.py search 0,5,9       only these ways, and the questions with these numbers
@@ -158,10 +158,13 @@ def weight(rounds, names=tuple(TOOLS)):
                 "searches": sum(searched[0]), "searches_cpu": searched[1], "searches_top": searched[2]}
         time.sleep(57)
         row["after_1m"] = round(m.memory())
-        time.sleep(180)
+        time.sleep(240)
+        row["after_5m"] = round(m.memory())
         cpu = m.cpu()
-        time.sleep(60)
-        row |= {"after_5m": round(m.memory()), "idle_cpu_percent": round((m.cpu() - cpu) / 60 * 100, 2)}
+        time.sleep(480)     # Miga is mostly asleep, and what is left are checks 80 s apart: a shorter look would count one too many or too few
+        row["idle_cpu_percent"] = round((m.cpu() - cpu) / 480 * 100, 2)
+        time.sleep(240)     # some close what they no longer use, but not before a quarter of an hour
+        row["after_17m"] = round(m.memory())
         m.on = False
         time.sleep(0.3)
         stop(name)
@@ -226,14 +229,14 @@ def answered(replies):
 
 def score():
     import tiktoken
-    spread = lambda v: f"{statistics.median(v):,.0f}" + (f" ({min(v):,.0f}–{max(v):,.0f})" if max(v) - min(v) >= 1 else "")
+    spread = lambda v, d=0: f"{statistics.median(v):,.{d}f}" + (f" ({min(v):,.{d}f}–{max(v):,.{d}f})" if max(v) - min(v) >= 10 ** -d else "")
     if (f := OUT / "weight.json").exists():
         rows = json.loads(f.read_text())
         print("Median of the rounds (lowest–highest). Memory in MB, processor in seconds.\n\n| |", " | ".join(TOOLS), "|\n|---|" + "---|" * len(TOOLS))
-        for key, label in {"started": "Memory just started", "pages_top": "Highest, reading", "searches_top": "Highest, searching", "after_1m": "1 minute after", "after_5m": "5 minutes after",
+        for key, label in {"started": "Memory just started", "pages_top": "Highest, reading", "searches_top": "Highest, searching", "after_1m": "1 minute after", "after_5m": "5 minutes after", "after_17m": "17 minutes after",
                            "pages_cpu": "Processor, 12 pages", "searches_cpu": "Processor, 4 searches", "idle_cpu_percent": "Processor at rest, % of a core", "pages": "Pages read, of 12",
                            "searches": "Searches with text, of 4"}.items():
-            print(f"| {label} |", " | ".join(spread([r[key] for r in rows if r["tool"] == t]) for t in TOOLS), "|")
+            print(f"| {label} |", " | ".join(spread([r[key] for r in rows if r["tool"] == t], 2 if key == "idle_cpu_percent" else 0) for t in TOOLS), "|")
     if not (f := OUT / "search.json").exists():
         return
     count, by = tiktoken.get_encoding("o200k_base"), {}
