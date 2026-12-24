@@ -352,14 +352,14 @@ your permissions. So each process that parses gives up, before its first page, w
 
 | It could... | Linux | macOS | Windows | only a container, as in 0.2.0 |
 |---|---|---|---|---|
-| read your files | no | no | **yes** | no, but it could read the cache |
+| read your files, or see your screen | no | no | **yes** | no, but it could read the cache |
 | write, change or delete them | no | no | no (1) | no, but it could change the cache |
-| use the network, your home's included | no | no | **do not count on it** (2) | **yes** |
+| use the network, your home's included | no | no | **yes** (2) | **yes** |
 | start programs | no | no | no | only those in the container |
 | reach into other programs | no | no | no | only Miga |
 
 1. Except where Windows keeps no permissions, such as a USB stick in FAT, or in folders shared over the network.
-2. Windows may refuse it, but it does not promise to, so neither does Miga. So there, a page like that could read a file and send it: for your files, a container is safer.
+2. So there, a page like that could read a file and send it: for your files, a container is safer.
 
 - **How.** On Linux, Landlock leaves only the folders of Python and its packages in sight, and a filter allows fewer than 70 of its 386 system calls; none of them opens
   a connection or starts a program. On macOS it is the sandbox that browsers use. On Windows, the lowest integrity level, that of the pages in Chrome, with no

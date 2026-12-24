@@ -3,11 +3,11 @@ one of them took over its process, it could not...
 
 |                              | Linux                              | macOS       | Windows                             |
 |---|---|---|---|
-| read the files of the user   | Landlock                           | its sandbox | **it could**                        |
+| read files, see the screen   | Landlock, the filter               | its sandbox | **it could**                        |
 | write, delete or change them | a filter of system calls, Landlock | its sandbox | integrity level                     |
 | use the network              | the filter                         | its sandbox | **it could**                        |
 | start programs               | the filter, Landlock               | its sandbox | a job object                        |
-| reach into other programs    | the filter, Landlock               | its sandbox | integrity level, no graphical calls |
+| reach into other programs    | the filter, Landlock               | its sandbox | integrity level                     |
 
 None of it needs an administrator, and a process cannot undo it. Each part is used where the system has it: a page read with less protection is better
 than no page. What is refused looks to the parsers like a file that cannot be opened, so nothing ends abruptly because of this.
@@ -21,7 +21,7 @@ import sys
 
 from . import process
 
-READ, WRITE, NETWORK, PROGRAMS, SCREEN = "read files", "write files", "use the network", "start programs", "look at the screen"
+READ, WRITE, NETWORK, PROGRAMS = "read files", "write files", "use the network", "start programs"
 # What each system should stop. With less than this, Miga says so.
 PROMISED = {WRITE, PROGRAMS} if sys.platform == "win32" else {READ, WRITE, NETWORK, PROGRAMS}
 
@@ -29,7 +29,7 @@ PROMISED = {WRITE, PROGRAMS} if sys.platform == "win32" else {READ, WRITE, NETWO
 def shut():
     """From here on, this process can compute, load Python modules, and use what it has open. Returns what it can no longer do, and what went wrong."""
     cannot, wrong = set(), []
-    for part in _let_go, *{"linux": (_privileges, _landlock, _filter), "darwin": (_sandbox,), "win32": (_alone, _no_screen, _lower)}.get(sys.platform, ()):
+    for part in _let_go, *{"linux": (_privileges, _landlock, _filter), "darwin": (_sandbox,), "win32": (_alone, _lower)}.get(sys.platform, ()):
         try:
             cannot |= part()
         except Exception as e:      # this system does not have it
@@ -220,7 +220,6 @@ def _sandbox():
 # ── Windows ──
 
 ADJUST_PRIVILEGES, ADJUST_DEFAULT, INTEGRITY_LEVEL, INTEGRITY = 0x20, 0x80, 25, 0x20        # winnt.h
-GRAPHICAL_CALLS = 4         # ProcessSystemCallDisablePolicy
 REMOVED = 4                 # SE_PRIVILEGE_REMOVED
 UNTRUSTED = struct.pack("<BB6sI", 1, 1, b"\0\0\0\0\0\x10", 0)       # S-1-16-0, the lowest level, the one of the pages in Chrome
 
@@ -228,14 +227,6 @@ UNTRUSTED = struct.pack("<BB6sI", 1, 1, b"\0\0\0\0\0\x10", 0)       # S-1-16-0, 
 def _alone():
     process.join_job(process.PROCESSES, processes=1)
     return {PROGRAMS}
-
-
-def _no_screen():
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    ctypes.WinDLL("user32")         # what reads encrypted PDFs needs it, and it cannot be loaded after this
-    if not kernel.SetProcessMitigationPolicy(GRAPHICAL_CALLS, struct.pack("I", 1), ctypes.c_size_t(4)):
-        raise ctypes.WinError(ctypes.get_last_error())
-    return {SCREEN}
 
 
 def _lower():
