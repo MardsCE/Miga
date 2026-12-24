@@ -54,7 +54,7 @@ $env:MIGA_AGENTS = "hermes"; irm https://github.com/MardsCE/miga/releases/latest
 
 Desde ese momento arranca con tu computadora. El mismo comando la actualiza y, si la versión nueva no funciona en tu equipo, se queda la que tenías.
 
-En Windows, `~\.miga\bin\miga`:
+Lo que puede hacer desde una terminal. En Windows, escribe `~\.miga\bin\miga` en su lugar:
 
 ```bash
 ~/.miga/bin/miga                      # ¿está funcionando? También en http://127.0.0.1:8890
