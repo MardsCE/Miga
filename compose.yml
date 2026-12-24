@@ -80,6 +80,7 @@ services:
     depends_on:
       searxng: {condition: service_healthy}
     environment:
+      SEARXNG_URL: http://searxng:8080
       CONTACT: ${MIGA_CONTACT:-}
       ARCHIVE: ${MIGA_ARCHIVE:-0}
       REDDIT: ${MIGA_REDDIT:-0}

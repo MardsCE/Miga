@@ -146,7 +146,7 @@ Something else may suit you better: [docs/landscape.md](docs/landscape.md).
 | `miga/` | The service: search, reading, HTTP API and MCP |
 | `compose.yml`, `install.sh` | All that gets installed, with SearXNG's configuration inside |
 | `.github/` | Tests every change, and publishes the image only after trying it |
-| `plugins/` | The Hermes and OpenClaw plugins |
+| `miga/plugins/` | The Hermes and OpenClaw plugins |
 | `evals/` | Benchmarks and how to repeat them |
 | `CHANGELOG.md` | What is new in each version |
 | `tests/` | `uv sync && .venv/bin/python -m unittest discover -t . tests` |

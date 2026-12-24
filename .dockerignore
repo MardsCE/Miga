@@ -2,5 +2,5 @@
 !pyproject.toml
 !uv.lock
 !miga/*.py
-!plugins/*/*
+!miga/plugins/*/*
 **/__pycache__

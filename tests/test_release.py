@@ -14,9 +14,9 @@ class Release(unittest.TestCase):
         version = tomllib.loads(read("pyproject.toml"))["project"]["version"]
         found = {"compose.yml": re.search(r"image: ghcr\.io/mardsce/miga:(\S+)", read("compose.yml"))[1],
                  "server.py": re.search(r'"miga", version="([^"]+)"', read("miga/server.py"))[1],
-                 "hermes": re.search(r'^version: "?([^"\n]+)', read("plugins/hermes/plugin.yaml"), re.M)[1],
-                 "openclaw": json.loads(read("plugins/openclaw/package.json"))["version"],
-                 "openclaw.plugin": json.loads(read("plugins/openclaw/openclaw.plugin.json"))["version"],
+                 "hermes": re.search(r'^version: "?([^"\n]+)', read("miga/plugins/hermes/plugin.yaml"), re.M)[1],
+                 "openclaw": json.loads(read("miga/plugins/openclaw/package.json"))["version"],
+                 "openclaw.plugin": json.loads(read("miga/plugins/openclaw/openclaw.plugin.json"))["version"],
                  "changelog": re.search(r"^## (\S+)", read("CHANGELOG.md"), re.M)[1]}
         self.assertEqual(found, dict.fromkeys(found, version))
 
