@@ -69,10 +69,13 @@ services:
             disabled: false
             enable_http3: false
     healthcheck:
+      # Docker starting a process in here is most of what a check costs. So there are few, and a single one decides, but it waits longer for
+      # the answer: one that hangs is noticed sooner than with a check every 30 s that has to fail three times.
       test: [CMD, wget, -qO-, "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 5s
-      start_period: 40s
+      interval: 80s
+      timeout: 25s
+      retries: 1
+      start_period: 100s        # what a slow machine has to start. A fast one does not wait for it
       start_interval: 1s
     logging: &log
       options: {max-size: 5m, max-file: "2"}
@@ -105,9 +108,10 @@ services:
       # Alive, not "getting results": restarting does not fix a block. /health reports that.
       # bash, because starting Python twice a minute was most of what the service used at rest.
       test: [CMD, bash, -c, ": > /dev/tcp/127.0.0.1/8890"]
-      interval: 30s
-      timeout: 5s
-      start_period: 20s
+      interval: 80s
+      timeout: 25s
+      retries: 1
+      start_period: 80s
       start_interval: 1s
     logging: *log
 
