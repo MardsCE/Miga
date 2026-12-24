@@ -5,7 +5,6 @@ import os
 import signal
 import subprocess
 import sys
-import threading
 import time
 import unittest
 from pathlib import Path
@@ -75,6 +74,7 @@ class Rest(unittest.TestCase):
                 return
         self.fail(f"in 2 seconds, each thread woke up: {woken}")
 
+    @unittest.skipIf(os.name == "nt", "Windows has no such signals")
     def test_it_stops_when_told(self):
         for how in (signal.SIGTERM, signal.SIGINT):
             with self.subTest(how):
@@ -84,6 +84,7 @@ class Rest(unittest.TestCase):
                 p.send_signal(how)
                 self.assertEqual(p.wait(20), -how)
 
+    @unittest.skipIf(os.name == "nt", "Windows has no such signals")
     def test_it_stops_when_another_thread_is_told(self):
         for how, code in (("should_exit", 0), ("signal", -signal.SIGTERM)):
             with self.subTest(how):
