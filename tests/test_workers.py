@@ -111,10 +111,12 @@ class Weight(unittest.TestCase):
     def test_at_rest_nothing_with_the_parsers_is_left(self):
         # On its own, because the other tests leave readers open, and the process they are copied from waits for all of them.
         code = """if 1:
-            import asyncio, subprocess, os
+            import asyncio
+            from pathlib import Path
             from miga.workers import Workers
-            def children():
-                return subprocess.run(["pgrep", "-fc", "-P", str(os.getpid()), "forkserver"], capture_output=True, text=True).stdout.strip()
+            def children():      # from /proc: the image has neither ps nor pgrep
+                ours = Path("/proc/self/task").glob("*/children")
+                return sum(b"forkserver" in Path(f"/proc/{pid}/cmdline").read_bytes() for f in ours for pid in f.read_text().split())
             async def main():
                 x = Workers(2, rest=.3)
                 await x.warm(); print(children())
