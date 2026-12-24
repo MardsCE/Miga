@@ -82,7 +82,7 @@ class Workers:
         self.slots = [None] * n             # for each one, the task that opens its process
         self.free, self.turn = set(range(n)), asyncio.Semaphore(n)
         self.coming, self.rest, self.alarm, self.closed = 0, rest, None, False
-        self.odd, self.protection = 0, None         # for /health
+        self.odd, self.last, self.told = 0, None, None
         take_along()
 
     async def run(self, fn, *args, timeout):
@@ -121,26 +121,31 @@ class Workers:
     def _start(self):
         # On a system where nobody has tried it, closing itself in could leave a process unable to answer. Reading pages goes first: after two in a row
         # that do not open like that but do without it, the rest go without it.
+        process = None
         if self.odd < 2:
             try:
                 process = self._ready(jailed=True)
                 self.odd = 0
-                self._tell(process.cannot, process.why)
-                return process
             except NotParsed as e:
                 if self.closed:
                     raise
-                self.why = str(e)
-        process = self._ready(jailed=False)
-        self.odd += 1       # not before: if this one does not open either, it was something else
-        self._tell([], f"one that closed itself in did not open: {self.why}")
+                self.why = f"one that gave up its permissions did not open: {e}"
+        if not process:
+            process = self._ready(jailed=False)
+            process.why = self.why
+            self.odd += 1       # not before: if this one does not open either, it was something else
+        self.last = process
+        if (could := PROMISED - set(process.cannot)) and process.why != self.told:
+            print(f"Pages are read as always, but what parses them could {', '.join(sorted(could))} here: {process.why}", file=sys.stderr, flush=True)
+            self.told = process.why
         return process
 
-    def _tell(self, cannot, why):
-        before, could = self.protection, sorted(PROMISED - set(cannot))
-        self.protection = {"cannot": cannot, "could": could, "why": why}
-        if could and self.protection != before:
-            print(f"Pages are read as always, but on this system what parses them could {', '.join(could)} ({why})", file=sys.stderr, flush=True)
+    def protection(self):
+        """What the least protected of the open processes cannot do and what it could, or the last one if all are closed. For /health."""
+        if not self.last:
+            return None
+        p = min(self._opened() or [self.last], key=lambda p: len(p.cannot))
+        return {"cannot": p.cannot, "could": sorted(PROMISED - set(p.cannot)), "why": p.why}
 
     def _ready(self, jailed):
         with self.door:

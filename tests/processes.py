@@ -1,6 +1,8 @@
 """What the tests need to know about processes, on Windows, macOS and Linux. The processes that parse pages load this too, so it has to stay light."""
 import contextlib
 import ctypes
+import errno
+import json
 import os
 import socket
 import subprocess
@@ -73,7 +75,7 @@ def attempt(what, *args):
     try:
         return f"done: {tries[what](*args)}"
     except Exception as e:
-        return type(e).__name__
+        return f"{type(e).__name__}: {e}"
 
 
 def serve(pipe, jailed=True):
@@ -83,10 +85,12 @@ def serve(pipe, jailed=True):
 
 def liar(pipe, jailed=True):
     """A process that a page took over. What it answers would run a program in whoever loads it with pickle."""
+    from miga import jail
+
     class Bomb:
         def __reduce__(self):
             return os.abort, ()
-    pipe.send_bytes(b"[null, []]")
+    pipe.send_bytes(json.dumps([None, [sorted(jail.PROMISED), ""]]).encode())
     with contextlib.suppress(EOFError, OSError):
         while True:
             pipe.recv()
@@ -94,10 +98,26 @@ def liar(pipe, jailed=True):
 
 
 def ends_if_jailed(pipe, jailed=True):
-    from miga import process
     if jailed:
         os._exit(1)
-    process.serve(pipe, jailed)
+    serve(pipe, jailed)
+
+
+def installed_somewhere_odd(pipe, jailed=True):
+    """The folder with the packages is not where it was looked for."""
+    from miga import jail
+    found = jail.folders()
+    jail.folders = lambda: found[:1]
+    serve(pipe, jailed)
+
+
+def without_landlock(pipe, jailed=True):
+    from miga import jail
+
+    def _landlock():
+        raise OSError(errno.ENOSYS, "Function not implemented")
+    jail._landlock = _landlock
+    serve(pipe, jailed)
 
 
 def alive(pid):
