@@ -155,6 +155,17 @@ class Download(Base):
         self.assertEqual(len({x.digest(f) for f in different}), 4)
         self.assertEqual(x.digest({"a": b"1", "b": b"2"}), x.digest({"b": b"2", "a": b"1"}))
 
+    def test_an_antivirus_that_is_still_reading_it_is_waited_for(self):
+        rename, busy = Path.rename, [PermissionError(), PermissionError()]
+
+        def slow(old, new):
+            if busy:
+                raise busy.pop()
+            return rename(old, new)
+        with mock.patch.object(Path, "rename", slow), mock.patch.object(x.time, "sleep") as sleep:
+            folder = self.install(self.good())
+        self.assertEqual((folder.is_dir(), sleep.call_count, self.left()), (True, 2, [x.COMMIT]))
+
     def test_what_others_left_goes_away_but_not_what_is_in_use(self):
         for name, age in {"old": 7200, "new-1": 7200, "new-2": 0, x.COMMIT: 7200, "temp-1": 7200, "temp-2": 0}.items():
             (home.SEARXNG / name).mkdir(parents=True)

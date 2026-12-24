@@ -102,11 +102,16 @@ def install(download=download):
             path.write_bytes(content)
         (new / "searx/static").mkdir()              # it wants the folder, not what was in it
         compileall.compile_dir(new, quiet=1)
-        try:
-            new.rename(folder)
-        except OSError:
-            if not folder.is_dir():         # otherwise somebody else was faster
-                raise
+        for wait in (.2, 1, 3, None):
+            try:
+                new.rename(folder)
+                break
+            except OSError:
+                if folder.is_dir():         # somebody else was faster
+                    break
+                if wait is None:
+                    raise
+                time.sleep(wait)            # on Windows, an antivirus may still be reading it
     finally:
         shutil.rmtree(new, ignore_errors=True)
     return folder
