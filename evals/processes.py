@@ -2,12 +2,17 @@
 """What the processes that parse pages cost on this system, with invented pages and no network. From the root of the repo, with its Python:
 
   python -m evals.processes [HOW_MANY]
+
+It also tells what a page could do on this system if it took over the process that reads it, by trying it from inside.
 """
 import ctypes
 import os
+import socket
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 PARAGRAPH = "<p>The <b>ferry</b> leaves in winter, says <a href=/council>the council</a>, and the engine was repaired twice that year.</p>"
 ROW = "<tr><td>1957</td><td><a href=/x>Harbour</a></td><td>Island</td></tr>"
@@ -76,7 +81,20 @@ def main():
         await asyncio.sleep(3)
         print(f"memory, at rest         {sum(memory(p) for p in pids()):6.0f} MB, and the service itself {memory(os.getpid()):.0f}")
         x.close()
+
+    async def try_from_inside():
+        from tests.processes import attempt         # not before: those processes load it too
+        x = workers.Workers(1)
+        with socket.create_server(("127.0.0.1", 0)) as server, tempfile.TemporaryDirectory(dir=Path.home()) as folder:
+            mine = Path(folder, "mine")
+            mine.write_text("something")
+            for what in ("read", mine), ("list", Path.home()), ("write", mine), ("delete", mine), ("connect", server.getsockname()[1]), ("run",), ("reach", os.getpid()):
+                answer = await x.run(attempt, *(str(w) if isinstance(w, Path) else w for w in what), timeout=30)
+                print(f"from inside, {what[0]:<11}", "IT COULD" if answer.startswith("done") else answer.replace(folder, "...").replace(str(Path.home()), "~"))
+        print("what it says of itself ", x.protection())
+        x.close()
     asyncio.run(measure())
+    asyncio.run(try_from_inside())
 
 
 if __name__ == "__main__":

@@ -39,7 +39,8 @@ class Inside(unittest.IsolatedAsyncioTestCase):
         self.x = w.Workers(1)
         self.addCleanup(self.x.close)
         await self.x.warm()
-        folder = tempfile.TemporaryDirectory(dir=Path.home(), prefix=".miga-test-")         # among the files of the user
+        home = Path.home() if os.access(Path.home(), os.W_OK) else None         # in the container there is none
+        folder = tempfile.TemporaryDirectory(dir=home, prefix=".miga-test-")
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.file = self.folder / "secret"
@@ -61,7 +62,7 @@ class Inside(unittest.IsolatedAsyncioTestCase):
     async def test_read(self):
         self.needs(jail.READ)
         await self.refused("read", str(self.file))
-        await self.refused("list", str(Path.home()))
+        await self.refused("list", str(self.folder))
 
     async def test_write(self):
         for what in "write", "delete", "rename", *([] if WINDOWS else ["change its permissions"]):      # which on Windows does nothing to this one
