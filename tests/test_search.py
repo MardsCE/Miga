@@ -1,8 +1,13 @@
 """python -m unittest discover -t . tests   (no network)"""
 import http.client
+import json
+import os
+import subprocess
+import sys
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 from miga import search as s
@@ -365,6 +370,27 @@ class SearchTest(unittest.TestCase):
                          [("https://x.org/1", 6, ["a", "b"], [1, 2]), ("https://x.org/2", 1, ["a"], [2]), ("https://x.org/3", 1, ["b"], [1])])
         self.assertEqual((d["results"][0]["title"], d["results"][0]["publishedDate"]), ("bb", "2020"))       # the longest title, and what the first one lacks
         self.assertEqual((d["query"], d["suggestions"]), ("q", ["a", "both", "b"]))
+
+
+class Proxy(unittest.TestCase):
+    def test_what_is_in_this_machine_is_not_looked_for_through_a_proxy(self):
+        """Many computers have one, set in the system or in the terminal."""
+        class Answer(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps({"engines": [{"name": "yahoo"}], "result": "here"}).encode())
+            do_POST = do_GET
+            def log_message(self, *_): pass
+        with HTTPServer(("127.0.0.1", 0), Answer) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            here = f"http://127.0.0.1:{server.server_port}"
+            env = {k: v for k, v in os.environ.items() if k.lower() != "no_proxy"} | {"HTTP_PROXY": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9", "SEARXNG_URL": here}
+            code = ("import sys; from miga import search, stdio; print(search.loaded_engines(), search.query_searxng('q', ['yahoo'], {})['result'], "
+                    "stdio.forward({'id': 1, 'method': 'ping'}, sys.argv[1], None)['result'])")
+            out = subprocess.run([sys.executable, "-c", code, here], env=env, capture_output=True, text=True, timeout=30)
+            server.shutdown()
+        self.assertEqual((out.stdout.strip(), out.stderr), ("{'yahoo'} here here", ""))
 
 
 if __name__ == "__main__":

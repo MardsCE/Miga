@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import related
 
 SEARXNG_URL = os.environ.get("SEARXNG_URL", "http://searxng:8080")
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # a proxy of the system would not find it: it is next to us
 CACHE_HOURS = float(os.environ.get("CACHE_HOURS", 24))
 
 # Minimum seconds between queries to each engine. The first two tolerate steady use; the others give very good
@@ -198,7 +199,7 @@ class Cache:
 
 def query_searxng(q, engines, extra):
     p = {**extra, "q": q, "format": "json", "engines": ",".join(engines)}
-    with urllib.request.urlopen(f"{SEARXNG_URL}/search?{urllib.parse.urlencode(p)}", timeout=25) as r:
+    with DIRECT.open(f"{SEARXNG_URL}/search?{urllib.parse.urlencode(p)}", timeout=25) as r:
         return json.load(r)
 
 
@@ -396,5 +397,5 @@ def selected_engines():
 
 
 def loaded_engines():
-    with urllib.request.urlopen(f"{SEARXNG_URL}/config", timeout=10) as r:
+    with DIRECT.open(f"{SEARXNG_URL}/config", timeout=10) as r:
         return {e["name"] for e in json.load(r)["engines"]}

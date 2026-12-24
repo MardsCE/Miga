@@ -12,6 +12,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 URL = "http://127.0.0.1:8890/mcp"
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # never through a proxy of the system
 
 
 def forward(message, url, version):
@@ -20,7 +21,7 @@ def forward(message, url, version):
     if version:
         headers["MCP-Protocol-Version"] = version
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, json.dumps(message).encode(), headers), timeout=180) as r:
+        with DIRECT.open(urllib.request.Request(url, json.dumps(message).encode(), headers), timeout=180) as r:
             answer = r.read()
     except urllib.error.HTTPError as e:
         answer = e.read()
