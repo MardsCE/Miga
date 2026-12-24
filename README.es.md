@@ -75,29 +75,45 @@ Qué se probó y cómo, agentes en contenedores o en otra máquina, y qué cambi
 ## Resultados
 ### Lo que cuesta tenerla
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-dark.es.svg">
-  <img alt="Las mismas 12 páginas y 4 búsquedas. Memoria al trabajar, en MB: Miga 320, wigolo 1.624, TinySearch 1.365. Memoria en reposo cinco minutos después: 201, 788, 967. Segundos de procesador para leer las 12 páginas: 8, 341, 65." src="docs/img/weight-light.es.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/weight-dark.es.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-narrow-dark.es.svg">
+  <source media="(max-width: 640px)" srcset="docs/img/weight-narrow-light.es.svg">
+  <img alt="Las mismas 12 páginas y 4 búsquedas. Memoria al trabajar, en MB: Miga 320, wigolo 1,624, TinySearch 1,365. Memoria en reposo cinco minutos después: 201, 788, 967. Segundos de procesador para leer las 12 páginas: 8, 341, 65." src="docs/img/weight-light.es.svg">
 </picture>
 
 Lo de Miga incluye su SearXNG. Los otros hacen más con lo suyo: un modelo propio que compara textos y un navegador para las páginas que lo necesitan.
 
 ### Encontrar la respuesta
-Las mismas 30 preguntas de datos a cada uno, por MCP, el 23 de diciembre de 2026:
+Las mismas 30 preguntas de datos a Miga y a [wigolo](https://github.com/KnockOutEZ/wigolo), por MCP, el 23 de diciembre de 2026. Una miga llena es una pregunta cuya respuesta
+venía en el texto que devolvió:
+
+<picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/answers-dark.es.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/answers-narrow-dark.es.svg">
+  <source media="(max-width: 640px)" srcset="docs/img/answers-narrow-light.es.svg">
+  <img alt="30 preguntas, una miga por cada una. Leyendo páginas, Miga trajo 25 respuestas sin búsquedas fallidas, en 1.8 segundos y 1,586 tokens; wigolo 20, con 5 fallidas, en 3.9 segundos y 3,222 tokens. Sin abrir páginas, Miga trajo 24 y ninguna fallida, en 0.9 segundos y 784 tokens; wigolo 17, con 5 fallidas, en 0.9 segundos y 1,785 tokens." src="docs/img/answers-light.es.svg">
+</picture>
+
+<details>
+<summary>Lo mismo, en una tabla</summary>
 
 | | La respuesta venía en el texto | Búsquedas fallidas | Segundos (mediana) | Tokens (mediana) |
 |---|---|---|---|---|
 | **Miga**, leyendo hasta 6 páginas (como viene) | **25** | **0** | 1.8 | 1,586 |
-| [wigolo](https://github.com/KnockOutEZ/wigolo), leyendo 3 páginas | 20 | 5 | 3.9 | 3,222 |
+| wigolo, leyendo 3 páginas | 20 | 5 | 3.9 | 3,222 |
 | **Miga**, sin abrir páginas | 24 | **0** | **0.9** | **784** |
 | wigolo, sin abrir páginas (como viene) | 17 | 5 | **0.9** | 1,785 |
+</details>
 
 Es la última de cinco rondas, con preguntas nuevas cada vez. En la primera a Miga le fue peor, 19 respuestas contra 21 y 9 búsquedas fallidas, y lo que
 falló se corrigió. [Las cinco](evals/README.md#searching-against-wigolo) (en inglés).
 
 ### Leer la página correcta
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/results-dark.es.svg">
-  <img alt="100 páginas reales. Dio otra cosa como si fuera la página: Miga 7, wigolo 11, web_fetch de OpenClaw 12. Perdió una página buena, de 72: 15, 13, 20. Segundos en leerlas todas: 20, 120, 50." src="docs/img/results-light.es.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/results-dark.es.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/results-narrow-dark.es.svg">
+  <source media="(max-width: 640px)" srcset="docs/img/results-narrow-light.es.svg">
+  <img alt="100 páginas reales. Entregó otra cosa como si fuera la página: Miga 7, wigolo 11, web_fetch de OpenClaw 12. Perdió una página buena, de 72: 15, 13, 20. Segundos en leerlas todas: 20, 120, 50." src="docs/img/results-light.es.svg">
 </picture>
 
 100 direcciones sacadas al azar de Hacker News y Wikipedia, leídas una vez por cada herramienta el 22 de diciembre de 2026 y juzgadas sin
@@ -130,6 +146,7 @@ Quizá te convenga más otra cosa: [docs/landscape.md](docs/landscape.md).
 | `.github/` | Prueba cada cambio y publica la imagen solo después de probarla |
 | `plugins/` | Los plugins de Hermes y OpenClaw |
 | `evals/` | Las pruebas comparativas y cómo repetirlas |
+| `CHANGELOG.md` | Qué cambia en cada versión (en inglés) |
 | `tests/` | `uv sync && .venv/bin/python -m unittest discover -t . tests` |
 | `docs/img/make.py` | Dibuja las imágenes de esta página |
 

@@ -1,4 +1,4 @@
-# Every push is tested. A tag such as v0.1.0 is also published, but only after downloading and starting it as a user would.
+# Every push is tested. A tag such as v0.2.0 is also published, but only after downloading and starting it as a user would.
 name: test and release
 on:
   push:
@@ -32,11 +32,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1     # v7.0.1
-      - name: The tag has to be the version in compose.yml
+      - name: The tag has to be the version in compose.yml, and CHANGELOG.md has to tell what is new in it
         run: |
           image=$(sed -n 's/^ *image: *\(ghcr\.io[^ ]*\).*/\1/p' compose.yml)
           [ "$GITHUB_REF_NAME" = "v${image##*:}" ]
           echo "IMAGE=$image" >> "$GITHUB_ENV"
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{found = $2 == v; next} found' CHANGELOG.md > /tmp/notes.md
+          [ -s /tmp/notes.md ]
       - name: Build for Intel and ARM, and upload
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -59,4 +61,4 @@ jobs:
           docker compose -f - up -d --wait < "$GITHUB_WORKSPACE/compose.yml"
           curl -fsS http://127.0.0.1:8890/ | grep "Miga is running"
       - name: Publish. From here on, it is what everyone installs
-        run: gh release create "$GITHUB_REF_NAME" compose.yml install.sh --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" compose.yml install.sh --notes-file /tmp/notes.md

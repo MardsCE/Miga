@@ -77,29 +77,45 @@ What was tested and how, agents in containers or on other machines, and what the
 ## Results
 ### What it costs to run
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/weight-dark.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-narrow-dark.svg">
+  <source media="(max-width: 640px)" srcset="docs/img/weight-narrow-light.svg">
   <img alt="The same 12 pages and 4 searches. Memory while working, in MB: Miga 320, wigolo 1,624, TinySearch 1,365. Memory at rest five minutes later: 201, 788, 967. Processor seconds to read the 12 pages: 8, 341, 65." src="docs/img/weight-light.svg">
 </picture>
 
 Miga's figures include its SearXNG. The others do more with theirs: an embedding model of their own, and a browser for the pages that need one.
 
 ### Finding the answer
-The same 30 factual questions to each one, over MCP, on 23 December 2026:
+The same 30 factual questions to Miga and to [wigolo](https://github.com/KnockOutEZ/wigolo), over MCP, on 23 December 2026. A full crumb is a question whose answer was in the
+text that came back:
+
+<picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/answers-dark.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/answers-narrow-dark.svg">
+  <source media="(max-width: 640px)" srcset="docs/img/answers-narrow-light.svg">
+  <img alt="30 questions, a crumb for each. Reading pages, Miga brought 25 answers with no failed search, in 1.8 seconds and 1,586 tokens; wigolo 20, with 5 failed, in 3.9 seconds and 3,222 tokens. Without opening pages, Miga brought 24 with none failed, in 0.9 seconds and 784 tokens; wigolo 17, with 5 failed, in 0.9 seconds and 1,785 tokens." src="docs/img/answers-light.svg">
+</picture>
+
+<details>
+<summary>The same, in a table</summary>
 
 | | The answer was in the text | Failed searches | Seconds, median | Tokens, median |
 |---|---|---|---|---|
 | **Miga**, reading up to 6 pages (its default) | **25** | **0** | 1.8 | 1,586 |
-| [wigolo](https://github.com/KnockOutEZ/wigolo), reading 3 pages | 20 | 5 | 3.9 | 3,222 |
+| wigolo, reading 3 pages | 20 | 5 | 3.9 | 3,222 |
 | **Miga**, without opening pages | 24 | **0** | **0.9** | **784** |
 | wigolo, without opening pages (its default) | 17 | 5 | **0.9** | 1,785 |
+</details>
 
 It is the last of five rounds, with new questions each time. In the first one Miga did worse, 19 answers against 21 and 9 failed searches, and what it got
 wrong was corrected. [All five](evals/README.md#searching-against-wigolo).
 
 ### Reading the right page
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/results-dark.svg">
-  <img alt="100 real pages. Passed something else off as the page: Miga 7, wigolo 11, OpenClaw web_fetch 12. Lost a good page, of 72: 15, 13, 20. Seconds to read them all: 20, 120, 50." src="docs/img/results-light.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/results-dark.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/results-narrow-dark.svg">
+  <source media="(max-width: 640px)" srcset="docs/img/results-narrow-light.svg">
+  <img alt="100 real pages. Handed over something else as if it were the page: Miga 7, wigolo 11, OpenClaw web_fetch 12. Lost a good page, of 72: 15, 13, 20. Seconds to read them all: 20, 120, 50." src="docs/img/results-light.svg">
 </picture>
 
 100 addresses drawn at random from Hacker News and Wikipedia, each read once by every tool on 22 December 2026, and judged without
@@ -132,6 +148,7 @@ Something else may suit you better: [docs/landscape.md](docs/landscape.md).
 | `.github/` | Tests every change, and publishes the image only after trying it |
 | `plugins/` | The Hermes and OpenClaw plugins |
 | `evals/` | Benchmarks and how to repeat them |
+| `CHANGELOG.md` | What is new in each version |
 | `tests/` | `uv sync && .venv/bin/python -m unittest discover -t . tests` |
 | `docs/img/make.py` | Draws the pictures on this page |
 

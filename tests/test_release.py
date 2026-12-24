@@ -15,7 +15,9 @@ class Release(unittest.TestCase):
         found = {"compose.yml": re.search(r"image: ghcr\.io/mardsce/miga:(\S+)", read("compose.yml"))[1],
                  "server.py": re.search(r'"miga", version="([^"]+)"', read("miga/server.py"))[1],
                  "hermes": re.search(r'^version: "?([^"\n]+)', read("plugins/hermes/plugin.yaml"), re.M)[1],
-                 "openclaw": json.loads(read("plugins/openclaw/package.json"))["version"]}
+                 "openclaw": json.loads(read("plugins/openclaw/package.json"))["version"],
+                 "openclaw.plugin": json.loads(read("plugins/openclaw/openclaw.plugin.json"))["version"],
+                 "changelog": re.search(r"^## (\S+)", read("CHANGELOG.md"), re.M)[1]}
         self.assertEqual(found, dict.fromkeys(found, version))
 
     def test_compose_is_plain_ascii(self):
