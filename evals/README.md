@@ -1,6 +1,6 @@
 # evals
 
-Four tests, from cheapest to most complete, and a check of how [papers](#papers) arrive. None needs a paid API: the model that answers and the one that grades can be local.
+Four tests, from cheapest to most complete, a check of how [papers](#papers) arrive and another of [which passages](#choosing-the-passages) are chosen. None needs a paid API: the model that answers and the one that grades can be local.
 
 **Does a tool pass off something else as the page?** Needs only Docker; no search engine or real site takes part:
 ```bash
@@ -182,3 +182,24 @@ Each one is in [papers.json](papers.json). What to know before quoting this:
 The arXiv part compared the words of five letters or more in the PDF with those in the web version, in 16 papers drawn at random (2003.08618, 2106.01420,
 2202.01991, 2211.01961, 2305.02227, 2310.03040, 2401.04787, 2404.08708, 2408.00751, 2412.05883, 2503.01045, 2506.05211, 2510.08621, 2602.00944,
 2605.01546, 2609.08363). Three had no web version; in the other 13, 95 to 99% of the words were there.
+
+### Choosing the passages
+Whether what Miga sends of a page has the answer, choosing by whole words only and as it does now. No search engine takes part; the first time it
+downloads the pages and the data sets:
+```bash
+uv run --with pyarrow evals/passages.py --langs es,en,de
+```
+It is the short version of the comparison in [how-it-works.md](../docs/how-it-works.md#when-the-page-says-it-in-other-words), with a part of its questions. 24 December 2026:
+
+| answers that arrive | of | whole words | with fragments |
+|---|---|---|---|
+| Ours, another language than the page | 53 | 4 | 12 |
+| The same, with the right page alone | 53 | 5 | 27 |
+| Ours, same language | 30 | 13 | 16 |
+| The same, with the right page alone | 30 | 15 | 21 |
+| MIRACL, Spanish | 177 | 118 | 121 |
+| MIRACL, English | 172 | 111 | 114 |
+
+- [passages.json](passages.json) has our 83 questions, written before trying any way of choosing and meant to avoid the words of the page, so they
+  are harder than usual. They show where each way breaks, not how often that happens in real use.
+- The answer arriving is not the agent answering well. That was not tested.

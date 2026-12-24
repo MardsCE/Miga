@@ -51,4 +51,10 @@ what sets it apart.
 ## Measured and left out
 - **Reranking with a model.** On 107 queries, a small CPU model moved the answer into the first 5 results in 74 cases
   instead of 70, at 162 ms per query. Too little for now.
+- **Choosing passages by meaning.** Measured on 24 December 2026 with [these 1,185 questions](how-it-works.md#when-the-page-says-it-in-other-words).
+  The best for its weight was a table with a vector for each piece of a word, with no model to run
+  ([blink-multilingual-64M-int8](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/6221f95907a4522e78e9e7663ec65bf86edcffa7)); the neural
+  models that were tried took much longer and brought no more. On top of the fragments of words, it brings 693 answers instead of 632 of 804 in the
+  same language, and 294 instead of 238 of 381 between English and Spanish, but none in the searches that agents had made (42 instead of 43 of 56).
+  It costs 76 MB of disk, some 135 MB of memory and 60 ms per search: two thirds more memory at rest, for a service whose point is to weigh little.
 - **Wikipedia's own API** as a second source: it turned down about 85% of anonymous queries with a rate limit.

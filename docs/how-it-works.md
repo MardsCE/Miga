@@ -130,8 +130,9 @@ It does not consult `robots.txt`: it opens single pages that somebody asked for,
 Everything an agent receives is paid for in tokens, and again in every later turn. So an answer is as long as what the pages have to say:
 
 - **Search**: up to 6,000 characters of passages from all the pages together (Chinese, Japanese, Korean, Thai and the like count double,
-  because they cost a model at least that). Passages have some 400 characters, end with a sentence, and are ranked together with BM25. The
-  first half goes to the best ones, whatever their score; the second half only to those that score at least half of what the best one does.
+  because they cost a model at least that). Passages have some 400 characters, end with a sentence, and are ranked together with BM25, by
+  their words and by [fragments of them](#when-the-page-says-it-in-other-words). The first half goes to the best ones, whatever their score;
+  the second half only to those that score at least 55% of what the best one does.
 - A passage that says what another one already said, with no new figure, is left out, and so is the snippet of a result when its own
   passages contain it (`repeated` in the JSON, where the snippet stays).
 - The passages of a page keep its order. Those that follow one another arrive as one; `[...]` marks what was skipped.
@@ -150,7 +151,32 @@ three answers it lost, one still arrives in other words and two were passing men
 chosen with one half of the first group and lost three answers in the other half, so they were made more generous; only then was the second
 group opened.
 
-Choosing the passages takes about a quarter less CPU than before: 11 ms per search instead of 14 in the second group.
+Choosing the passages took about a quarter less CPU than before: 11 ms per search instead of 14 in the second group. What comes next added 5 ms.
+
+### When the page says it in other words
+Looking only for whole words, `gotas` does not find `gota`, nor `refrigerators` a `refrigerator`, nor `hipertensión` an article about
+`hypertension`. So the words are also looked for by pieces of four letters, with the same BM25, and the two scores are added, the pieces
+counting twice. Languages that do not separate words were already compared by pairs of characters and stay as they were.
+
+On 24 December 2026 we compared this with leaving it as it was. 1,185 questions that were not looked at until everything was decided, each with
+pages where somebody had marked the answer: [MIRACL](https://huggingface.co/datasets/mteb/MIRACLReranking), [MLQA](https://github.com/facebookresearch/MLQA),
+[Natural Questions](https://ai.google.com/research/NaturalQuestions) (also with the Spanish questions of [MKQA](https://github.com/apple/ml-mkqa)),
+[QASPER](https://allenai.org/data/qasper), 51 questions of ours and 56 recorded searches. Answers that arrive with the limits of a search or a read:
+
+| | whole words | with fragments |
+|---|---|---|
+| Question and page in the same language | 578 of 804 | 632 |
+| Question in Spanish and page in English, or the other way round | 165 of 381 | 238 |
+| The answer has none of the words of the question | 12 of 253 | 111 |
+| It has half of them or more | 528 of 622 | 534 |
+| The recorded searches of agents | 43 of 56 | 43 |
+| Tokens per search, median | 1,292 | 1,292 |
+
+- The fragments brought 152 answers that did not arrive before, and lost 25 that did. They lose when the words were already right and the
+  fragments bring something that only looks alike: *who is the oldest person who has ever lived*.
+- In 15 more languages, with 200 questions of each at most, Arabic, Finnish, German, Persian and Swahili improve, and no other changes beyond chance.
+- In the recorded searches nothing changes: agents already write their searches with the words that pages use.
+- A table of vectors, which compares meanings, brought more, and weighs more: [what was measured](landscape.md#measured-and-left-out).
 
 ### Is it really the page?
 Servers often answer "200, all good" with something else: a bot check, a login form, a "page not found", or the menus of an app
