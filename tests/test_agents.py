@@ -97,7 +97,7 @@ class Everyone(Base):
         out = self.disconnect("all")
         self.assertEqual(out.count("✓"), 9, out)
         self.assertFalse(any(map(agents.connected, agents.AGENTS)))
-        self.assertEqual(self.disconnect("all"), "")
+        self.assertEqual(self.disconnect("all"), "There is none.\n")
         self.assertEqual(list(self.home.rglob("*.miga-new")), [])
 
     def test_what_each_one_gets(self):
@@ -114,7 +114,7 @@ class Everyone(Base):
         self.odd("no-codex")
         (self.bin / ("gemini.cmd" if WINDOWS else "gemini")).unlink()
         out = self.connect("codex", "gemini", "claude", fails=True)
-        self.assertRegex(out, r"(?s)✗ codex: .*I do not feel like it.*By hand: http.*✗ gemini: it is not on this machine.*✓ claude")
+        self.assertRegex(out, r"(?s)✗ codex: .*I do not feel like it.*Other ways: http.*✗ gemini: it is not on this machine.*✓ claude")
 
     def test_nobody_is_connected_if_a_name_is_wrong(self):
         with self.assertRaisesRegex(SystemExit, "unknown agent: clod. Known: claude, claude-desktop"):
@@ -230,6 +230,17 @@ class Files(Base):
                 self.assertIn("was left as it is (disk full)", self.connect("cursor", fails=True))
             self.assertEqual(sorted(f.name for f in self.cursor.iterdir()), ["mcp.json"])
             self.assertEqual(self.mcp.read_text(encoding="utf-8"), self.TEXT)
+
+    def test_on_windows_a_file_can_be_busy_for_a_moment(self):
+        busy, replace = [PermissionError("in use")] * 2, os.replace
+
+        def try_it(*files):
+            if busy:
+                raise busy.pop()
+            replace(*files)
+        with mock.patch.object(agents, "SYSTEM", "Windows"), mock.patch("os.replace", try_it), mock.patch("time.sleep") as slept:
+            agents._replace(self.mcp, b"new")
+        self.assertEqual((self.mcp.read_text(), slept.call_count), ("new", 2))
 
     def test_another_program_writes_at_the_same_time(self):
         self.write(self.mcp, self.TEXT)

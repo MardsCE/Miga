@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -79,7 +80,7 @@ def _miga():
     """The command that starts this same Miga, by its full path: a program opened from the Dock or the Start menu does not have the PATH of a terminal."""
     name = "miga.exe" if SYSTEM == "Windows" else "miga"
     # First the name it was called by: that is a link that stays when Miga is updated.
-    for f in (Path(sys.argv[0]).absolute().with_name(name), Path(sys.executable).with_name(name)):
+    for f in (Path(sys.argv[0]).absolute().parent / name, Path(sys.executable).parent / name):
         if f.is_file():
             return [str(f)]
     return [sys.executable, "-m", "miga"]
@@ -204,15 +205,21 @@ def _replace(file, new, like=None):
             f.write(new)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(temporary, file)
+        for wait in (.1, .3, 1, 0):
+            try:
+                return os.replace(temporary, file)
+            except PermissionError:
+                if not wait or SYSTEM != "Windows":
+                    raise
+                time.sleep(wait)        # there, an antivirus or the program itself may have it open for a moment
     finally:
         temporary.unlink(missing_ok=True)
 
 
 def _edit(file, change, by_hand):
     """Passes the text of a file through `change`. The first time, a copy of the file stays next to it."""
-    real = file.resolve()       # some people have a link here to the folder where they keep all their settings
     try:
+        real = file.resolve() if file.is_symlink() else file        # some people have here a link to the folder where they keep all their settings
         old = real.read_bytes() if real.exists() else b""
         new = change(old.decode()).encode()
         if new == old:
@@ -270,7 +277,7 @@ def _disconnect_mcp(name):
 # ── Agents with a plugin of ours ──
 def _memories(file):
     """Where what a setting had may be written: here, or in the copy of the repository from which install.sh was run."""
-    return [f / ".previous" / file for f in dict.fromkeys((HOME, PLUGINS.parent.parent, Path.cwd()))]
+    return [f / ".previous" / file for f in (HOME, PLUGINS.parent.parent, Path())]
 
 
 def _remembered(file):
@@ -369,6 +376,7 @@ def _connect_openclaw(url):
     # From a copy that stays in the same place: some versions write down where it came from, and the package's folder changes with every update.
     shutil.rmtree(copy, ignore_errors=True)
     _copy_plugin("openclaw", copy)
+    _say("  Installing the plugin in openclaw, which takes a while...")
     run("plugins", "install", copy, *options)
     (provider, *_), (fetch, *_) = SETTINGS["openclaw"]
     tools = "web_search and local_web_read"
@@ -428,7 +436,10 @@ def _each(names, work, everyone):
     if unknown := [n for n in names if n not in AGENTS and n != "all"]:
         raise SystemExit(f"✗ unknown agent: {', '.join(unknown)}. Known: {', '.join(AGENTS)}. Any other: {DOCS}")
     here, fine = present(), True
-    for name in dict.fromkeys(n for name in names for n in (everyone(here) if name == "all" else [name])):
+    chosen = dict.fromkeys(n for name in names for n in (everyone(here) if name == "all" else [name]))
+    if not chosen:
+        _say("There is none.")
+    for name in chosen:
         try:
             if name not in here:
                 raise Failed("it is not on this machine, or it was never opened")
@@ -446,7 +457,7 @@ def connect(names, url=URL):
         try:
             tools = plugin(url) if plugin else _connect_mcp(name, url) or "web_search and web_read"
         except Failed as e:
-            raise Failed(f"{e}\n  By hand: {DOCS}" + (f"\n  To leave it as it was: miga disconnect {name}" if plugin and connected(name) else "")) from None
+            raise Failed(f"{e}\n  Other ways: {DOCS}" + (f"\n  To leave it as it was: miga disconnect {name}" if plugin and connected(name) else "")) from None
         _say(f"✓ {name} has {tools}. {RESTART.get(name, 'Restart its open sessions')}. To undo: miga disconnect {name}")
     return _each(names, work, lambda here: here)
 
