@@ -67,8 +67,8 @@ def extract(body, content_type, url, cut=False):
 def _extract(body, content_type, url, cut):
     unsure = None
     if "pdf" in content_type or body[:5] == b"%PDF-":
-        title, text, cut = _pdf(body)
-        kind = "pdf"
+        title, text, long = _pdf(body)
+        kind, cut = "pdf", cut or long
     elif "html" in content_type or "xml" in content_type or (not content_type and b"<html" in body[:2000].lower()):
         title, text, unsure = _html(body, url)
         kind, cut = "html", cut and not _ended(body)

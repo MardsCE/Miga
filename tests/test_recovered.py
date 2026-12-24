@@ -146,6 +146,11 @@ class Cut(Base):
                      f"<div><article>{self.STORY}</article><article>{self.STORY}</article>{self.MORE}</div>", f"<main>{self.STORY}{self.MORE}</main>"):
             self.assertTrue(await self.cut(body), body[:20])
 
+    def test_anything_else_that_was_cut_says_so(self):
+        from tests.test_papers import pdf
+        for body, kind in ((pdf(TALK), "application/pdf"), (TALK.encode(), "text/plain"), (b'{"kind": "ferry"}', "application/json")):
+            self.assertEqual([extract(body, kind, "https://harbour.example/log", cut)["truncated"] for cut in (True, False)], [True, False], kind)
+
 
 class Picture(unittest.TestCase):
     """The page is an image, and its words are in the image."""
