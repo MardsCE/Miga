@@ -76,22 +76,23 @@ Qué se probó y cómo, agentes en contenedores o en otra máquina, y qué cambi
 ### Lo que cuesta tenerla
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-dark.es.svg">
-  <img alt="Las mismas 12 páginas y 4 búsquedas. Memoria al trabajar, en MB: Miga 318, wigolo 1.544, TinySearch 1.514. Memoria en reposo cinco minutos después: 196, 710, 971. Segundos de procesador para leer las 12 páginas: 8, 336, 67." src="docs/img/weight-light.es.svg">
+  <img alt="Las mismas 12 páginas y 4 búsquedas. Memoria al trabajar, en MB: Miga 320, wigolo 1.624, TinySearch 1.365. Memoria en reposo cinco minutos después: 201, 788, 967. Segundos de procesador para leer las 12 páginas: 8, 341, 65." src="docs/img/weight-light.es.svg">
 </picture>
 
 Lo de Miga incluye su SearXNG. Los otros hacen más con lo suyo: un modelo propio que compara textos y un navegador para las páginas que lo necesitan.
 
 ### Encontrar la respuesta
-Las mismas 37 preguntas de datos a cada uno, por MCP, el 23 de diciembre de 2026:
+Las mismas 30 preguntas de datos a cada uno, por MCP, el 23 de diciembre de 2026:
 
 | | La respuesta venía en el texto | Búsquedas fallidas | Segundos (mediana) | Tokens (mediana) |
 |---|---|---|---|---|
-| **Miga** | **28** | **0** | 2.3 | **1,603** |
-| [wigolo](https://github.com/KnockOutEZ/wigolo), leyendo 3 páginas | 21 | 3 | 3.8 | 3,377 |
-| wigolo, sin abrir páginas (como viene) | 20 | 4 | **0.9** | 1,797 |
+| **Miga**, leyendo hasta 6 páginas (como viene) | **25** | **0** | 1.8 | 1,586 |
+| [wigolo](https://github.com/KnockOutEZ/wigolo), leyendo 3 páginas | 20 | 5 | 3.9 | 3,222 |
+| **Miga**, sin abrir páginas | 24 | **0** | **0.9** | **784** |
+| wigolo, sin abrir páginas (como viene) | 17 | 5 | **0.9** | 1,785 |
 
-En una primera ronda a Miga le fue peor: 19 respuestas contra 21, y 9 búsquedas fallidas. Sirvió para encontrar dos fallos, ya corregidos, y las
-preguntas fueron nuevas cada vez. [Las tres rondas](evals/README.md#searching-against-wigolo) (en inglés).
+Es la última de cinco rondas, con preguntas nuevas cada vez. En la primera a Miga le fue peor, 19 respuestas contra 21 y 9 búsquedas fallidas, y lo que
+falló se corrigió. [Las cinco](evals/README.md#searching-against-wigolo) (en inglés).
 
 ### Leer la página correcta
 <picture>

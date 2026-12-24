@@ -230,8 +230,8 @@ def results(theme):
 
 def weight(theme):
     bars(theme, "weight", "What the same work costs", "The same 12 pages and 4 searches. Shorter is better.", (NAME, "wigolo 0.4.0", "TinySearch 0.7.6"),
-         (("Memory while working", "MB, at its highest", (318, 1544, 1514)), ("Memory at rest", "MB, five minutes later", (196, 710, 971)),
-          ("Processor to read 12 pages", "seconds, all cores together", (8, 336, 67))))
+         (("Memory while working", "MB, at its highest", (320, 1624, 1365)), ("Memory at rest", "MB, five minutes later", (201, 788, 967)),
+          ("Processor to read 12 pages", "seconds, all cores together", (8, 341, 65))))
 
 
 for LANGUAGE in ("en", "es"):

@@ -1,34 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img"><title>What the same work costs: Memory while working (MB, at its highest): Miga 318, wigolo 0.4.0 1,544, TinySearch 0.7.6 1,514; Memory at rest (MB, five minutes later): Miga 196, wigolo 0.4.0 710, TinySearch 0.7.6 971; Processor to read 12 pages (seconds, all cores together): Miga 8, wigolo 0.4.0 336, TinySearch 0.7.6 67</title><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#bba994"/></marker></defs><text x="4" y="28" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="18" font-weight="400" fill="#bba994" text-anchor="start">Las mismas 12 páginas y 4 búsquedas. Más corto es mejor.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img"><title>What the same work costs: Memory while working (MB, at its highest): Miga 320, wigolo 0.4.0 1,624, TinySearch 0.7.6 1,365; Memory at rest (MB, five minutes later): Miga 201, wigolo 0.4.0 788, TinySearch 0.7.6 967; Processor to read 12 pages (seconds, all cores together): Miga 8, wigolo 0.4.0 341, TinySearch 0.7.6 65</title><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#bba994"/></marker></defs><text x="4" y="28" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="18" font-weight="400" fill="#bba994" text-anchor="start">Las mismas 12 páginas y 4 búsquedas. Más corto es mejor.</text>
 <text x="4" y="76" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f6ecdf" text-anchor="start">Memoria al trabajar</text>
 <text x="4" y="100" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="400" fill="#bba994" text-anchor="start">MB, en su punto más alto</text>
 <text x="4" y="135" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="600" fill="#f6ecdf" text-anchor="start">Miga</text>
-<path d="M4 142h57.8a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-57.8z" fill="#e59a50"/>
-<text x="74.78756476683938" y="157" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#f6ecdf" text-anchor="start">318</text>
+<path d="M4 142h55.1a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-55.1z" fill="#e59a50"/>
+<text x="72.11330049261085" y="157" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#f6ecdf" text-anchor="start">320</text>
 <text x="4" y="191" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="400" fill="#bba994" text-anchor="start">wigolo 0.4.0</text>
 <path d="M4 198h296.0a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-296.0z" fill="#7c6d5e"/>
-<text x="313.0" y="213" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">1,544</text>
+<text x="313.0" y="213" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">1,624</text>
 <text x="4" y="247" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="400" fill="#bba994" text-anchor="start">TinySearch 0.7.6</text>
-<path d="M4 254h290.2a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-290.2z" fill="#7c6d5e"/>
-<text x="307.17098445595855" y="269" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">1,514</text>
+<path d="M4 254h248.2a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-248.2z" fill="#7c6d5e"/>
+<text x="265.15517241379314" y="269" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">1,365</text>
 <text x="408" y="76" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f6ecdf" text-anchor="start">Memoria en reposo</text>
 <text x="408" y="100" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="400" fill="#bba994" text-anchor="start">MB, cinco minutos después</text>
 <text x="408" y="135" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="600" fill="#f6ecdf" text-anchor="start">Miga</text>
-<path d="M408 142h56.6a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-56.6z" fill="#e59a50"/>
-<text x="477.55612770339854" y="157" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#f6ecdf" text-anchor="start">196</text>
+<path d="M408 142h58.4a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-58.4z" fill="#e59a50"/>
+<text x="479.3578076525336" y="157" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#f6ecdf" text-anchor="start">201</text>
 <text x="408" y="191" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="400" fill="#bba994" text-anchor="start">wigolo 0.4.0</text>
-<path d="M408 198h215.4a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-215.4z" fill="#7c6d5e"/>
-<text x="636.361483007209" y="213" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">710</text>
+<path d="M408 198h240.5a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-240.5z" fill="#7c6d5e"/>
+<text x="661.4674250258531" y="213" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">788</text>
 <text x="408" y="247" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="400" fill="#bba994" text-anchor="start">TinySearch 0.7.6</text>
 <path d="M408 254h296.0a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-296.0z" fill="#7c6d5e"/>
-<text x="717.0" y="269" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">971</text>
+<text x="717.0" y="269" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">967</text>
 <text x="812" y="76" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="19" font-weight="700" fill="#f6ecdf" text-anchor="start">Procesador para leer 12 páginas</text>
 <text x="812" y="100" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="400" fill="#bba994" text-anchor="start">segundos, sumando los núcleos</text>
 <text x="812" y="135" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="600" fill="#f6ecdf" text-anchor="start">Miga</text>
-<path d="M812 142h3.1a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-3.1z" fill="#e59a50"/>
-<text x="828.1428571428571" y="157" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#f6ecdf" text-anchor="start">8</text>
+<path d="M812 142h3.0a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-3.0z" fill="#e59a50"/>
+<text x="828.0381231671554" y="157" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#f6ecdf" text-anchor="start">8</text>
 <text x="812" y="191" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="400" fill="#bba994" text-anchor="start">wigolo 0.4.0</text>
 <path d="M812 198h296.0a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-296.0z" fill="#7c6d5e"/>
-<text x="1121.0" y="213" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">336</text>
+<text x="1121.0" y="213" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">341</text>
 <text x="812" y="247" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15.5" font-weight="400" fill="#bba994" text-anchor="start">TinySearch 0.7.6</text>
-<path d="M812 254h55.8a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-55.8z" fill="#7c6d5e"/>
-<text x="880.8214285714286" y="269" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">67</text></svg>
+<path d="M812 254h53.2a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-53.2z" fill="#7c6d5e"/>
+<text x="878.1847507331379" y="269" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#f6ecdf" text-anchor="start">65</text></svg>

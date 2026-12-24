@@ -88,15 +88,17 @@ time in new containers. Miga's figures include its SearXNG. Medians, with the lo
 | | Miga | wigolo 0.4.0 | TinySearch 0.7.6 |
 |---|---|---|---|
 | Download | 176 MB | 746 MB (461 without the browser) | 417 MB |
-| Memory just started | 164 MB (164–204) | 171 MB (167–171) | 68 MB (68–96) |
-| Highest | 318 MB (295–359) | 1,544 MB (1,365–1,909) | 1,514 MB (1,336–1,573) |
-| 1 minute after working | 196 MB (194–198) | 857 MB (852–963) | 1,270 MB (1,145–1,416) |
-| 5 minutes after | 196 MB (194–198) | 710 MB (670–778) | 971 MB (887–1,163) |
-| Processor time, 12 pages | 8 s | 336 s (336–349) | 67 s (66–70) |
-| Processor time, 4 searches | 5 s (4–7) | 67 s (64–68) | 173 s (156–259) |
+| Memory just started | 167 MB (164–169) | 173 MB (170–189) | 89 MB (69–173) |
+| Highest | 320 MB (320–329) | 1,624 MB (1,441–1,977) | 1,365 MB (650–1,517) |
+| 1 minute after working | 201 MB (195–203) | 932 MB (894–1,102) | 1,235 MB (475–1,454) |
+| 5 minutes after | 201 MB (194–204) | 788 MB (719–952) | 967 MB (230–1,080) |
+| Processor time, 12 pages | 8 s (8–9) | 341 s (298–352) | 65 s (58–67) |
+| Processor time, 4 searches | 5 s | 67 s (60–86) | 146 s (10–180) |
 | Processor at rest, of one core | 1% | 0.1% | 24% |
 
 `evals/cost.py weight` repeats it. What to know before quoting this:
+- It is the second time, after making searches faster. The first, in the morning, gave nearly the same for Miga: 318 MB at its highest, 196 at rest, 8 s and 5 s.
+- In one of the rounds only 1 of TinySearch's 4 searches brought any text, and that is where its lowest figures come from.
 - **The others do more with it.** wigolo and TinySearch run an embedding model on what they read, and a browser for the pages that need one. Miga counts
   words and opens no browser, so there are pages that it cannot read and they can.
 - Both ran with their default settings, except that wigolo's image had Chrome added: without it, it found almost nothing on this network.
@@ -107,7 +109,7 @@ time in new containers. Miga's figures include its SearXNG. Medians, with the lo
 23 December 2026. The same questions of SimpleQA Verified to both, over MCP, one search per question and 12 seconds between searches, in random order. wigolo ran
 two ways: reading 3 pages, its maximum, and as it comes, which opens none. Its cache was skipped, and Miga had none.
 
-There were three rounds, with new questions each time that had not been used while writing the code:
+There were five rounds, with new questions each time that had not been used while writing the code:
 
 | | | Answer in the text | Failed | Seconds: median | 9 of 10 under | Tokens: median |
 |---|---|---|---|---|---|---|
@@ -120,13 +122,30 @@ There were three rounds, with new questions each time that had not been used whi
 | **3rd**, 37 questions | Miga | 28 | 0 | 2.3 | 3.2 | 1,603 |
 | | wigolo, reading 3 pages | 21 | 3 | 3.8 | 4.5 | 3,377 |
 | | wigolo, as it comes | 20 | 4 | 0.9 | 1.8 | 1,797 |
+| **4th**, 27 questions | Miga | 23 | 0 | 1.7 | 2.2 | 1,530 |
+| | Miga of the 3rd round | 25 | 0 | 2.0 | 2.8 | 1,534 |
+| | Miga, opening no page | 24 | 0 | 0.9 | 1.6 | 811 |
+| | wigolo, reading 3 pages | 20 | 1 | 3.9 | 4.1 | 3,408 |
+| | wigolo, as it comes | 19 | 1 | 0.9 | 1.2 | 1,820 |
+| **5th**, 30 questions | Miga | 25 | 0 | 1.8 | 2.4 | 1,586 |
+| | Miga of the 3rd round | 26 | 0 | 2.0 | 3.2 | 1,630 |
+| | Miga, opening no page | 24 | 0 | 0.9 | 2.0 | 784 |
+| | wigolo, reading 3 pages | 20 | 5 | 3.9 | 5.5 | 3,222 |
+| | wigolo, as it comes | 17 | 5 | 0.9 | 2.8 | 1,785 |
 
 - **Between rounds we corrected Miga.** After the first, it learned to notice the engines that block by answering something else, which had made it lose the one
-  that worked. After the second, it stopped asking Yandex over HTTP/3, where searches hung at times. The 3rd round is the code as it is now.
+  that worked. After the second, it stopped asking Yandex over HTTP/3, where searches hung at times. After the third, it
+  stopped waiting for [the slowest engine and the slowest pages](../docs/how-it-works.md). After the fourth, it asks another engine when only one answered and found little, and
+  recovers sooner when the network comes back. The 5th round is the code as it is now.
+- **Faster than before, and maybe a little worse at finding.** In the 57 questions of the last two rounds the new code was faster in 44 (p < 0.001), and 9 of 10 searches took under
+  2.2 s instead of 3.2. It found 48 answers and the old one 51: all 3 of the difference were found only by the old one, which can be chance (p = 0.25). In two of them the new one had a single
+  engine at hand; here it had two searches to do for each one of the old one, and so its engines were resting more often.
+- **In the 4th, the computer lost its connection** during three questions, which failed for everyone and are left out. We had planned 30.
 - **In the 3rd,** against wigolo reading pages, 8 answers were only in Miga's text and 1 only in wigolo's (sign test, p = 0.04); against wigolo as it comes, 9 and
   1 (p = 0.02).
-- **As it comes, wigolo is faster:** it opens no page. Miga can do that too (`read_pages: false`), and in the 1st round it took the same time and brought fewer answers, 13
-  against 21.
+- **In the 5th,** against wigolo reading pages, 7 answers were only in Miga's text and 2 only in wigolo's (p = 0.18); against wigolo as it comes, 9 and 1 (p = 0.02).
+- **As it comes, wigolo is faster than Miga reading pages:** it opens none. Miga can do that too (`read_pages: false`), and then both take the same, 0.9 s. In the 1st round it brought fewer
+  answers that way, 13 against 21; in the last two, 48 against 36, and 13 were only in Miga's text and 1 only in wigolo's (p = 0.002).
 - The tool definitions, which every conversation pays for, take 393 tokens in Miga and 9,328 in wigolo, which has ten tools instead of two.
 
 Seconds, tokens and answers of each question: [cost.json](cost.json). `evals/cost.py search` repeats it with others. What to know before quoting this:

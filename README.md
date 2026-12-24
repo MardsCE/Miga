@@ -78,22 +78,23 @@ What was tested and how, agents in containers or on other machines, and what the
 ### What it costs to run
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-dark.svg">
-  <img alt="The same 12 pages and 4 searches. Memory while working, in MB: Miga 318, wigolo 1,544, TinySearch 1,514. Memory at rest five minutes later: 196, 710, 971. Processor seconds to read the 12 pages: 8, 336, 67." src="docs/img/weight-light.svg">
+  <img alt="The same 12 pages and 4 searches. Memory while working, in MB: Miga 320, wigolo 1,624, TinySearch 1,365. Memory at rest five minutes later: 201, 788, 967. Processor seconds to read the 12 pages: 8, 341, 65." src="docs/img/weight-light.svg">
 </picture>
 
 Miga's figures include its SearXNG. The others do more with theirs: an embedding model of their own, and a browser for the pages that need one.
 
 ### Finding the answer
-The same 37 factual questions to each one, over MCP, on 23 December 2026:
+The same 30 factual questions to each one, over MCP, on 23 December 2026:
 
 | | The answer was in the text | Failed searches | Seconds, median | Tokens, median |
 |---|---|---|---|---|
-| **Miga** | **28** | **0** | 2.3 | **1,603** |
-| [wigolo](https://github.com/KnockOutEZ/wigolo), reading 3 pages | 21 | 3 | 3.8 | 3,377 |
-| wigolo, without opening pages (its default) | 20 | 4 | **0.9** | 1,797 |
+| **Miga**, reading up to 6 pages (its default) | **25** | **0** | 1.8 | 1,586 |
+| [wigolo](https://github.com/KnockOutEZ/wigolo), reading 3 pages | 20 | 5 | 3.9 | 3,222 |
+| **Miga**, without opening pages | 24 | **0** | **0.9** | **784** |
+| wigolo, without opening pages (its default) | 17 | 5 | **0.9** | 1,785 |
 
-A first round went worse for Miga: 19 answers against 21, and 9 failed searches. It showed two faults, now corrected, and the questions were new each
-time. [All three rounds](evals/README.md#searching-against-wigolo).
+It is the last of five rounds, with new questions each time. In the first one Miga did worse, 19 answers against 21 and 9 failed searches, and what it got
+wrong was corrected. [All five](evals/README.md#searching-against-wigolo).
 
 ### Reading the right page
 <picture>
