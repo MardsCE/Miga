@@ -24,4 +24,13 @@ jobs:
       - run: python3 -m pip install --quiet --break-system-packages uv==0.12.3 || python -m pip install --quiet uv==0.12.3
         shell: bash
       - run: uv sync --locked --extra searxng
-      - run: uv run --no-sync python -X dev -m unittest discover -t . tests
+      - name: Unit tests
+        shell: bash
+        run: |
+          uv run --no-sync python -X dev -m unittest discover -t . tests 2>&1 | tee tests.log; exit ${PIPESTATUS[0]}
+      - name: What failed, where it can be read without an account
+        if: failure()
+        shell: bash
+        run: |
+          grep -E '^(ERROR|FAIL|Ran|FAILED|OK)' tests.log | head -c 3500 | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error title=summary::/'
+          tail -c 9000 tests.log | tr -d '\r' | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error title=tail::/'
