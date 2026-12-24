@@ -71,7 +71,7 @@ class Workers:
     def __init__(self, n, rest=REST_S):
         self.slots = [None] * n             # for each one, the task that opens its process
         self.free, self.turn = set(range(n)), asyncio.Semaphore(n)
-        self.coming, self.rest, self.alarm = 0, rest, None
+        self.coming, self.rest, self.alarm, self.closed = 0, rest, None, False
         take_along()
 
     async def run(self, fn, *args, timeout):
@@ -111,6 +111,8 @@ class Workers:
         with self.door:
             process = Process()
         process.ready()
+        if self.closed:         # meanwhile, so `close` did not see it
+            process.end()
         return process
 
     @contextlib.contextmanager
@@ -150,7 +152,8 @@ class Workers:
             if COPIED and not multiprocessing.active_children():
                 from multiprocessing import forkserver, resource_tracker
                 for helper in forkserver._forkserver, resource_tracker._resource_tracker:       # the second one, which looks after things not used here, comes with the first
-                    getattr(helper, "_stop", lambda: None)()
+                    with contextlib.suppress(FileNotFoundError):    # its socket, if the system deleted that folder; by then it has ended
+                        getattr(helper, "_stop", lambda: None)()
         give_back()
 
     async def warm(self):
@@ -158,6 +161,7 @@ class Workers:
         await asyncio.gather(*(self.run(abs, 0, timeout=60) for _ in self.slots), return_exceptions=True)
 
     def close(self):
+        self.closed = True
         if self.alarm:
             self.alarm.cancel()
         for p in self._opened():

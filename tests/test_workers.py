@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from multiprocessing import util
@@ -67,13 +68,28 @@ class Rest(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(.1)
         self.assertEqual(await busy.run(abs, -1, timeout=10), 1)
 
+    def empty_the_folder(self):
+        shutil.rmtree(util.get_temp_dir())
+        self.addCleanup(os.makedirs, util.get_temp_dir(), exist_ok=True)    # Python deletes it at the end, and complains if it is gone
+
     async def test_the_system_empties_the_temporary_folder(self):
         # macOS and Linux do it with what nobody has used for days, and the process that the others are copied from needs it.
         x = self.make(1, rest=.1)
         await x.warm()
         await self.until(lambda: x.slots == [None] and not multiprocessing.active_children())
         await asyncio.sleep(.3)
-        shutil.rmtree(util.get_temp_dir())
+        self.empty_the_folder()
+        self.assertEqual(await x.run(abs, -3, timeout=10), 3)
+
+    async def test_the_system_empties_it_while_they_are_open(self):
+        if not w.COPIED:
+            self.skipTest("only the process that the others are copied from uses that folder")
+        x = self.make(1, rest=60)
+        await x.warm()
+        self.empty_the_folder()
+        for p in x._opened():
+            p.end()
+        x._close([])
         self.assertEqual(await x.run(abs, -3, timeout=10), 3)
 
     async def test_only_as_many_as_needed_are_opened(self):
@@ -95,6 +111,21 @@ class Rest(unittest.IsolatedAsyncioTestCase):
         call.cancel()
         await asyncio.gather(call, return_exceptions=True)
         self.assertEqual(await x.run(abs, -2, timeout=10), 2)
+
+    async def test_closing_while_one_opens_does_not_leave_it_behind(self):
+        x, made, closed, ready = self.make(1, rest=60), [], threading.Event(), w.Process.ready
+
+        def slowly(process):
+            made.append(process.process.pid)
+            closed.wait(10)
+            ready(process)
+        with mock.patch.object(w.Process, "ready", slowly):
+            opening = x._open(0)
+            await self.until(lambda: made)
+            x.close()
+            closed.set()
+            await opening
+        self.assertTrue(await self.until(lambda: not alive(made[0]), 5))
 
     async def test_the_reader_opens_them_while_the_page_downloads(self):
         seen = []
