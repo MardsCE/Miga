@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -37,8 +38,11 @@ def check(what, right, seen=""):
 
 def get(path, data=None, timeout=90):
     body = json.dumps(data).encode() if data is not None else None
-    with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", body, {"Content-Type": "application/json"}), timeout=timeout) as r:
-        return r.read().decode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", body, {"Content-Type": "application/json"}), timeout=timeout) as r:
+            return r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.read().decode()        # it says what went wrong
 
 
 def until(what, wait=60):
