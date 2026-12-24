@@ -95,6 +95,8 @@ def _load(body):
     tree = trafilatura.load_html(body)
     if tree is None:
         return None
+    for e in tree.xpath("//template[@shadowrootmode]"):     # what a component shows, unlike other templates
+        e.tag = "div"
     hidden = {}
     for e in tree.xpath("//*[@hidden or @style]"):
         if e.tag not in ("html", "body", "script", "style") and (
