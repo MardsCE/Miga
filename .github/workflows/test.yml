@@ -36,31 +36,6 @@ jobs:
         if: always()
         shell: bash
         run: uv run --no-sync python -X utf8 -m evals.processes | tee cost.log; awk '{printf "%s%%0A", $0} END {print ""}' cost.log | tr -d '\r' | sed 's/^/::notice title=cost::/'
-      - name: Whether a body left unread cuts the answer (temporary)
-        if: always() && runner.os == 'macOS'
-        shell: bash
-        run: |
-          cat > race.py <<'P'
-          import json,sys,threading
-          from collections import Counter
-          from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-          sys.path.insert(0,'.')
-          from miga import stdio
-          for reads in (False,True):
-              class A(BaseHTTPRequestHandler):
-                  def do_POST(self):
-                      if reads: self.rfile.read(int(self.headers['Content-Length']))
-                      self.send_response(200); self.end_headers(); self.wfile.write(json.dumps({"result":"here"}).encode())
-                  def log_message(self,*_): pass
-              s=ThreadingHTTPServer(('127.0.0.1',0),A); threading.Thread(target=s.serve_forever,daemon=True).start()
-              c=Counter()
-              def go():
-                  for _ in range(1500):
-                      d=stdio.forward({'id':1,'method':'ping'},f'http://127.0.0.1:{s.server_port}',None); c[str(d.get('error') or 'fine')]+=1
-              ts=[threading.Thread(target=go) for _ in range(4)]; [t.start() for t in ts]; [t.join() for t in ts]
-              print('::notice title=race::'+('reads the body ' if reads else 'leaves the body unread ')+str(dict(c)))
-          P
-          uv run --no-sync python race.py
       - name: What failed, where it can be read without an account
         if: failure()
         shell: bash

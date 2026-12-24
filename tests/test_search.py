@@ -384,7 +384,7 @@ class Proxy(unittest.TestCase):
         """Many computers have one, set in the system or in the terminal."""
         class Answer(BaseHTTPRequestHandler):
             def do_GET(self):
-                self.rfile.read(int(self.headers["Content-Length"] or 0))       # left unread, macOS may cut the connection before the answer arrives
+                self.rfile.read(int(self.headers["Content-Length"] or 0))       # left unread, macOS cut 1 connection in 7 before the answer arrived
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(json.dumps({"engines": [{"name": "yahoo"}], "result": "here"}).encode())
