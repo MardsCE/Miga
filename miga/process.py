@@ -67,7 +67,8 @@ def limit_memory():
 
 def reserved(resource):
     """macOS counts all the addresses a process has reserved, some 400 GB on Apple silicon before it does anything, and refuses a limit below that.
-    So the limits it refuses tell how much it is, to the next 16 MB. Before macOS 12 it accepts any, and then does not apply it."""
+    So the limits it refuses tell how much it is, to the next 16 MB. What was reserved and not used yet stays free to use: on Apple silicon, a process
+    with 768 MB more got to 1,020. Before macOS 12 it accepts any limit, and then does not apply it."""
     size, step = 0, 1 << 47
     hard = resource.getrlimit(resource.RLIMIT_AS)[1]
     while step >= 16 << 20:

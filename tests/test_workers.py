@@ -167,7 +167,8 @@ class Bounds(unittest.IsolatedAsyncioTestCase):
     @unittest.skipIf(sys.platform == "darwin" and int(platform.mac_ver()[0].split(".")[0]) < 12, "macOS 11 accepts the limit and does not apply it")
     async def test_memory(self):
         got = await self.x.run(hoard, 4000, timeout=30)
-        self.assertTrue(200 < got <= process.MEMORY >> 20, got)
+        most = process.MEMORY >> 20
+        self.assertTrue(200 < got <= (2 * most if sys.platform == "darwin" else most), got)     # on a Mac it is not exact: see process.reserved
 
     async def test_the_limit_leaves_room_for_a_large_page(self):
         page = f"<html><body><article>{'<p>Some <b>words</b> in a paragraph, and <a href=/x>a link</a> after them.</p>' * 13_000}</article></body></html>".encode()
