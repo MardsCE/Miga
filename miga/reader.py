@@ -4,6 +4,7 @@ URLs come from a model or from other people's pages, so every connection goes th
 public addresses only, redirects included. Extraction runs in separate processes with time and memory limits.
 """
 import asyncio
+import contextlib
 import functools
 import ipaddress
 import math
@@ -22,8 +23,8 @@ import httpcore
 import httpx
 from h2.exceptions import H2Error
 
-from . import declared, papers, social
-from .doubt import MENUS
+from . import papers, social
+from .doubt import DECLARED, FRAMED, MENUS
 from .passages import best, cost, gist, repeats
 from .process import NotParsed, extract
 from .workers import MOST, Workers
@@ -265,7 +266,7 @@ class Reader:
         try:
             d = await (self._post(special, patience) if special else self._document(url))
             if not special:
-                await self._knocked(url, d["doubt"] if d["doubt"] == declared.CAVEAT else None)
+                await self._knocked(url, d["doubt"] if d["doubt"] == DECLARED else None)
         except Failure as e:
             self.counts["failed"] += 1
             if not special:
@@ -319,7 +320,7 @@ class Reader:
         return known["allowed"]
 
     async def _document(self, url):
-        """The address itself, except for a PDF of arXiv that has a complete web version."""
+        """The address itself, except for a PDF of arXiv that has a complete web version, or one that is inside a page."""
         if web := papers.web_version(url):
             try:
                 d = await self._attempt(web)
@@ -329,7 +330,12 @@ class Reader:
                 raise
             except Failure:
                 pass
-        return await self._attempt(url)
+        d = await self._attempt(url)
+        if (d["doubt"] or "").startswith(FRAMED) and urlsplit(url).path.lower().endswith(".pdf"):
+            with contextlib.suppress(Failure):
+                pdf = await self._attempt(d["doubt"].removeprefix(FRAMED))
+                return pdf if pdf["type"] == "pdf" else d
+        return d
 
     async def _attempt(self, url, parse=None):
         try:
@@ -426,7 +432,7 @@ class Reader:
             done, _ = await asyncio.wait(running, timeout=left, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
                 r = running.pop(t)
-                if t.exception() is None and (d := t.result()) and d.get("doubt") not in (MENUS, declared.CAVEAT):
+                if t.exception() is None and (d := t.result()) and d.get("doubt") not in (MENUS, DECLARED):
                     read.append((r, d))
                 else:
                     failed += 1

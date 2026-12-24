@@ -11,8 +11,6 @@ from lxml import html
 
 from . import doubt
 
-CAVEAT = ("The text of this page did not arrive, probably because it needs JavaScript, which is not run here. "
-          "This is only what the page declares about itself in its code: a description, or a part of it.")
 SHORT = 80              # characters; less than this says too little
 THE_SITE = re.compile(r"WebSite|WebPage|Organization|Corporation|Business|List|ImageObject|Action", re.I)      # what JSON-LD describes besides the page
 

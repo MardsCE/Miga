@@ -4,13 +4,14 @@ import json
 import re
 import warnings
 from collections import Counter
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 warnings.filterwarnings("ignore", message="SOCKS support in urllib3")       # trafilatura can download pages too; here it never does
 import trafilatura
 from lxml import etree, html
 
 from . import declared, doubt, forum, papers
-from .doubt import MENUS
+from .doubt import DECLARED, FRAMED, MENUS
 from .process import give_back
 
 MAX_TEXT = 500_000
@@ -19,7 +20,7 @@ MAX_PDF_PAGES = 200
 # With this much code and hardly any text, the content was meant to arrive later.
 APP_CODE = 20_000       # characters of inline scripts
 APP_FILES = 5           # script files
-LITTLE = 1500           # characters: with more text than this, an image is not what the page is about
+LITTLE = 1500           # characters: with more text than this, an image or a PDF is not what the page is about
 PICTURE = "The content of this page seems to be an image, which is not read here: what comes first is only its title and its description."
 PREVIEW = "The site only shows part of this page without an account or a subscription."
 
@@ -138,9 +139,12 @@ def _html(body, url):
     instead = doubt.not_the_page(title, text) if len(text) >= 80 else doubt.NEEDS_JS
     labels = app and doubt.only_menus(text) and len(_raw(body)[0]) < SOME
     if (labels or instead == doubt.NEEDS_JS) and (said := declared.text(_load(body), url)):
-        return title, said, declared.CAVEAT
-    if len(text) < 80:
+        return title, said, DECLARED
+    pdf = _framed_pdf(tree, url)
+    if len(text) < 80 and not pdf:
         raise ValueError("page has no readable text without running JavaScript")
+    if pdf and (len(text) <= LITTLE or _file(url).endswith(".pdf")):
+        return title, text or f"[PDF: {pdf}]", FRAMED + pdf
     if instead:
         raise ValueError(f"the site answered with {instead} instead of the page")
     if labels:
@@ -193,6 +197,26 @@ def _picture(tree, title):
                 a.tag == "a" or _apart(a) for a in e.iterancestors()):
             said.append(" | ".join(texts))
     return said[0][:500] if len(said) == 1 and len(words(said[0]) - words(title)) >= 5 else None
+
+
+def _file(url):
+    return urlsplit(url or "").path.rsplit("/", 1)[-1].lower()
+
+
+def _framed_pdf(tree, url):
+    """The address of the PDF that a page shows inside, or offers to download when the address of the page is the one of a PDF."""
+    shown = [(e.get("src") or e.get("data") or "", e.get("type")) for e in tree.iter("iframe", "embed", "object")]
+    if _file(url).endswith(".pdf"):
+        shown += [(a.get("href"), None) for a in tree.iter("a") if a.get("href") and _file(a.get("href")) == _file(url)]
+    for address, kind in shown:
+        try:
+            inside = [v for _, v in parse_qsl(urlsplit(address).query) if _file(v).endswith(".pdf")]        # of a viewer
+            pdf = urljoin(url or "", inside[0] if inside else address).split("#")[0]
+            if (inside or kind == "application/pdf" or _file(pdf).endswith(".pdf")) and pdf != url and re.fullmatch(r"https?://[\x21-\x7e]{5,300}", pdf):
+                return pdf
+        except ValueError:      # not an address
+            pass
+    return None
 
 
 def _apart(e):
