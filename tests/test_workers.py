@@ -269,7 +269,7 @@ class OtherSystems(unittest.TestCase):
         class Limits(ctypes.Structure):         # JOBOBJECT_EXTENDED_LIMIT_INFORMATION in winnt.h, for 64 bits
             _fields_ = [("process_time", q), ("job_time", q), ("flags", d), ("least", size), ("most", size), ("processes", d), ("affinity", size),
                         ("priority", d), ("scheduling", d), ("io", q * 6), ("process_memory", size), ("job_memory", size), ("peak_process", size), ("peak_job", size)]
-        self.assertEqual(process.job_limits(0x2100, 5 << 30), bytes(Limits(flags=0x2100, process_memory=5 << 30)))
+        self.assertEqual(process.job_limits(0x2108, 5 << 30, 1), bytes(Limits(flags=0x2108, process_memory=5 << 30, processes=1)))
 
     def test_what_a_mac_has_reserved(self):
         """macOS refuses a limit below what the process has, and Python says it with a ValueError."""

@@ -133,7 +133,7 @@ class Service:
         return JSONResponse(r[0], 200 if "error" not in r[0] else 400 if r[0]["blocked_url"] else 502)
 
     async def http_health(self, request):
-        h = {**self.engine.health(), "reads": dict(self.reader.counts)}
+        h = {**self.engine.health(), "reads": dict(self.reader.counts), "parsers_cannot": self.reader.workers.cannot}
         return JSONResponse(h, 200 if h["ok"] else 503)
 
     async def http_home(self, request):

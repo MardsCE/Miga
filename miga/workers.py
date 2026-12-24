@@ -6,6 +6,7 @@ they open again while the next page downloads. That is why nothing here, nor in 
 """
 import asyncio
 import contextlib
+import json
 import multiprocessing
 import os
 import threading
@@ -16,6 +17,7 @@ from .process import NotParsed, give_back, serve, take_along
 
 REST_S = 60
 OPEN_S = 60         # loading the parsers takes half a second, and much more on a slow disk with an antivirus
+LONGEST_ANSWER = 16 << 20       # the longest text takes 6 MB
 PAGES = 40          # a huge document leaves its process bloated for good; replacing it after this many pages gives the memory back
 
 # Copied from a process that has already loaded the parsers, a new one is ready at once and shares most of its memory with the others. Windows
@@ -25,15 +27,15 @@ MOST = 4 if COPIED else 3       # where each one weighs 28 MB, the fourth is not
 
 
 class Process:
-    """One of them. Its methods block, except `kill`."""
+    """One of them. Its methods block, except `kill`. Nothing it sends is trusted: a page could have taken it over."""
 
-    def __init__(self):
+    def __init__(self, jailed=True):
         context = multiprocessing.get_context("forkserver" if COPIED else "spawn")
         if COPIED:
-            context.set_forkserver_preload(["miga.extract", "pypdf"])
+            context.set_forkserver_preload(["miga.extract", "miga.jail", "pypdf"])
             os.makedirs(util.get_temp_dir(), 0o700, exist_ok=True)      # after a few days at rest the system may have deleted it, and Python does not look
         self.pipe, theirs = context.Pipe()
-        self.process = context.Process(target=serve, args=(theirs,), daemon=True)
+        self.process = context.Process(target=serve, args=(theirs, jailed), daemon=True)
         self.process.start()
         theirs.close()              # so that the pipe breaks when the process ends
         self.left = PAGES
@@ -44,7 +46,7 @@ class Process:
         if self.pipe not in wait([self.pipe, self.process.sentinel], OPEN_S):
             self.kill()
             raise NotParsed("its process did not start")
-        self._receive()
+        self.cannot = self._receive()
 
     def ask(self, timeout, fn, args):
         with contextlib.suppress(OSError):
@@ -53,9 +55,11 @@ class Process:
 
     def _receive(self):
         try:
-            return self.pipe.recv()
+            return json.loads(self.pipe.recv_bytes(LONGEST_ANSWER))
         except (EOFError, OSError):
             raise NotParsed("its process ended") from None
+        except (ValueError, RecursionError):
+            raise NotParsed("its process did not answer in JSON") from None
 
     def end(self):
         self.kill()
@@ -72,6 +76,7 @@ class Workers:
         self.slots = [None] * n             # for each one, the task that opens its process
         self.free, self.turn = set(range(n)), asyncio.Semaphore(n)
         self.coming, self.rest, self.alarm, self.closed = 0, rest, None, False
+        self.odd, self.cannot = 0, None
         take_along()
 
     async def run(self, fn, *args, timeout):
@@ -88,7 +93,7 @@ class Workers:
         process = await asyncio.shield(self._open(slot))
         healthy = False
         try:
-            fine, answer = await asyncio.wait_for(asyncio.to_thread(process.ask, timeout, fn, args), timeout)
+            failure, answer = await asyncio.wait_for(asyncio.to_thread(process.ask, timeout, fn, args), timeout)
             process.left -= 1
             healthy = process.left > 0
         finally:
@@ -97,8 +102,8 @@ class Workers:
                 self.slots[slot] = None
         if not healthy:
             self._open(slot)
-        if not fine:
-            raise answer
+        if failure:
+            raise (ValueError if failure == "ValueError" else NotParsed)(answer)
         return answer
 
     def _open(self, slot):
@@ -108,8 +113,22 @@ class Workers:
         return task
 
     def _start(self):
+        # On a system where nobody has tried it, the jail could leave a process unable to answer. Reading pages goes first: after two in a row, without it.
+        jailed = self.odd < 2
+        try:
+            process = self._ready(jailed)
+            self.odd *= not jailed
+        except NotParsed:
+            if self.closed or not jailed:
+                raise
+            process = self._ready(jailed=False)
+            self.odd += 1       # not before: if this one does not open either, it was something else
+        self.cannot = process.cannot
+        return process
+
+    def _ready(self, jailed):
         with self.door:
-            process = Process()
+            process = Process(jailed)
         process.ready()
         if self.closed:         # meanwhile, so `close` did not see it
             process.end()
