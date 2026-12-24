@@ -8,7 +8,6 @@ import socket
 import subprocess
 import sys
 import sysconfig
-import urllib.request
 from pathlib import Path
 
 from . import agents, background, home, searxng
@@ -98,7 +97,7 @@ def works():
     """A real search: that it runs does not tell whether this network is allowed to search."""
     url = home.address()
     try:
-        with urllib.request.urlopen(f"{url}/search?q=wikipedia&limit=3", timeout=60) as r:
+        with home.ask(f"{url}/search?q=wikipedia&limit=3", timeout=60) as r:
             found = json.load(r)["results"]
     except (OSError, ValueError, KeyError):
         found = None

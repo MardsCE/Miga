@@ -13,11 +13,10 @@ import signal
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from . import home
+from . import home, process
 
 NAME = "miga"
 LABEL = "io.github.mardsce.miga"
@@ -53,10 +52,9 @@ def python(window=True):
 def answers(url=None, wait=0.0):
     """Whether Miga, and not another program, answers at the address; it is given `wait` seconds to start."""
     end = time.monotonic() + wait
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))       # a proxy knows nothing about this computer
     while True:
         with contextlib.suppress(OSError, ValueError):
-            with opener.open(url or home.address(), timeout=5) as r:
+            with home.ask(url or home.address(), timeout=5) as r:
                 return r.read(200).startswith(b"Miga is running")
         if time.monotonic() >= end:
             return False
@@ -223,9 +221,16 @@ def start():
 
 def alone():
     """Opens the watcher as a process that outlives this one, its terminal and the agent that called it."""
-    how = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
-    subprocess.Popen([python(window=False), "-m", "miga", "watch"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, close_fds=True, cwd=home.HOME, **how)
+    def go(**how):
+        subprocess.Popen([python(window=False), "-m", "miga", "watch"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, cwd=home.HOME, **how)
+    if not WINDOWS:
+        return go(start_new_session=True)
+    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    try:
+        go(creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB)      # some agents end, with them, everything that they started
+    except OSError:         # and some do not let anything out of that
+        go(creationflags=flags)
 
 
 def stop():
@@ -261,6 +266,7 @@ def watch():
     if log.exists() and log.stat().st_size > 5 << 20:
         log.replace(log.with_suffix(".old"))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # so that being told to stop also reaches the service
+    process.take_along()        # on Windows nobody is told: it just ends, and the service with it
     wait = 1
     with the_only_one(), open(log, "ab") as out:
         while True:

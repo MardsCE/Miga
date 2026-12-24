@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 import h2.exceptions
@@ -17,6 +18,7 @@ from miga import extract as x
 from miga import passages as p
 from miga import reader as r
 from miga.search import Cache
+from tests.processes import hang, slow
 
 PARAGRAPH = "<p>" + "The perceptron was introduced by Frank Rosenblatt in 1957 at Cornell. " * 6 + "</p>"
 PAGE = f"<html><head><title>Perceptron</title></head><body><nav><a href=/a>Jump to menu</a></nav><article><h1>Perceptron</h1>{PARAGRAPH}</article></body></html>"
@@ -39,15 +41,6 @@ def reply(content, status=200, kind="text/html", **headers):
 def reader(answer, **k):
     http = httpx.AsyncClient(transport=httpx.MockTransport(answer), follow_redirects=True)
     return r.Reader(Cache(":memory:", "pages", 3600), http, **k)
-
-
-def hang(*a):
-    time.sleep(60)
-
-
-def slow(*a):
-    time.sleep(0.7)
-    return x.extract(*a)
 
 
 class Base(unittest.IsolatedAsyncioTestCase):
@@ -141,7 +134,9 @@ class Reading(Base):
     async def test_a_snippet_the_passages_repeat_is_marked(self):
         results = [{"url": f"https://x.test/{i}", "content": c} for i, c in enumerate((
             "The perceptron was introduced by Frank Rosenblatt in 1957", "The perceptron was introduced by Frank Rosenblatt in 1958", ""))]
-        await self.reader(lambda q: reply(PAGE.replace("</h1>", f"</h1><p>Page {q.url.path[1:]} on machines that learn.</p>"))).add_passages("who introduced the perceptron", results)
+        rd = self.reader(lambda q: reply(PAGE.replace("</h1>", f"</h1><p>Page {q.url.path[1:]} on machines that learn.</p>")))
+        await rd.workers.warm()
+        await rd.add_passages("who introduced the perceptron", results)
         self.assertEqual([x.get("repeated") for x in results], [True, False, False])     # another year is news, and nothing was not said
 
     async def test_clear_failures_are_not_cached(self):
@@ -234,6 +229,7 @@ class Archive(Base):
 class Limits(Base):
     async def test_a_hung_page_is_cut_and_the_next_one_works(self):
         rd = self.reader(lambda q: reply(PAGE), archive=False, workers=1)
+        await rd.workers.warm()
         with mock.patch.object(r, "extract", hang), mock.patch.object(r, "EXTRACT_S", 1.0):
             t = time.monotonic()
             with self.assertRaisesRegex(r.Failure, "too complex"):
@@ -264,6 +260,7 @@ class Limits(Base):
             return reply(PAGE) if q.url.host == "good.test" else reply("no", 404)
         results = [{"url": f"https://{h}.test/"} for h in ("slow", "broken", "good")]
         rd = self.reader(answer)
+        await rd.workers.warm()
         t = time.monotonic()
         c = await rd.add_passages("who introduced the perceptron", results, deadline=2.5)
         self.assertLess(time.monotonic() - t, 4)
@@ -277,7 +274,9 @@ class Limits(Base):
             n = int(q.url.host[1])
             return reply("no", 404) if n == 0 else reply(menus) if n == 1 else reply(PAGE)
         results = [{"url": f"https://p{n}.example.org/"} for n in range(6)]
-        info = await self.reader(answer).add_passages("perceptron", results, pages=3)
+        rd = self.reader(answer)
+        await rd.workers.warm()
+        info = await rd.add_passages("perceptron", results, pages=3)
         self.assertEqual((info["read"], info["failed"]), (3, 2))
         self.assertEqual({n for n, r_ in enumerate(results) if "passages" in r_} - {2, 3, 4}, set())
 
@@ -308,6 +307,7 @@ class Limits(Base):
 
     async def test_pages_downloaded_ahead_take_the_place_of_those_that_fail(self):
         rd, asked = self.site(broken={0, 2, 3})
+        await rd.workers.warm()
         info = await rd.add_passages("perceptron", self.results(12))
         self.assertEqual((info["read"], info["failed"]), (6, 3))
         self.assertEqual(sorted(asked), list(range(9)))         # only the third failure needed one more
@@ -346,12 +346,16 @@ class Limits(Base):
 
     async def test_a_search_that_wants_one_page_reads_the_first(self):
         rd, asked = self.site(slow={0}, delay=0.3)
+        await rd.workers.warm()
         results = self.results(3)
         await rd.add_passages("perceptron", results, pages=1)
         self.assertEqual((asked, "passages" in results[0]), ([0], True))
 
     async def test_a_search_does_not_go_back_to_a_site_that_turned_it_away(self):
         app = "<html><body><div id=root></div><script src=/a.js></script></body></html>"
+        workers = r.Workers(2)
+        self.addCleanup(workers.close)
+        await workers.warm()
         for name, answer, visits in (("refused", lambda: reply("no", 403), 1), ("challenge", lambda: reply("wait", 202), 1), ("empty without JavaScript", lambda: reply(app), 2),
                                      ("too fast", lambda: reply("slow down", 429, **{"retry-after": "60"}), 1), ("page gone", lambda: reply("no", 404), 4), ("our own connection", None, 4)):
             with self.subTest(name):
@@ -369,11 +373,11 @@ class Limits(Base):
                 with mock.patch.object(r.time, "time", lambda: clock[0]):
                     for i in range(4):
                         rd = r.Reader(cache, httpx.AsyncClient(transport=httpx.MockTransport(respond)))        # a new one each time: a restart does not forget
+                        rd.workers = workers
                         results = [{"url": u} for u in ("https://www.youtube.com/watch?v=1", f"https://wall.test/{i}", "https://a.test/", "https://b.test/")]
                         info = await rd.add_passages("perceptron", results, pages=2)
                         self.assertEqual((info["read"], "passages" in results[1]), (2, False))
                         await rd.http.aclose()
-                        rd.workers.close()
                     self.assertEqual(len(asked), visits)
                     if name == "too fast":
                         clock[0] += 61
@@ -400,23 +404,17 @@ class Limits(Base):
         self.assertEqual((await rd.add_passages("perceptron", results()))["read"], 1)
 
     async def test_pages_dropped_while_they_answer_leave_nothing_behind(self):
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(2))
         workers = r.Workers(1)
-        await workers.warm()
-        before = threading.active_count()
+        self.addCleanup(workers.close)
         for i in range(40):         # an answer too big to be sent in one go, dropped a little later each time
             await workers.run(abs, 0, timeout=10)
             call = asyncio.create_task(workers.run(operator.mul, "x", 1_000_000, timeout=10))
             await asyncio.sleep(i / 20_000)
             call.cancel()
             await asyncio.gather(call, return_exceptions=True)
-        await workers.warm()
-        for _ in range(100):
-            if threading.active_count() <= before:
-                break
-            await asyncio.sleep(.05)
-        left = threading.active_count() - before
-        workers.close()
-        self.assertLessEqual(left, 0)
+        both = threading.Barrier(2, timeout=5)          # they only meet if neither is still waiting for an answer
+        await asyncio.gather(asyncio.to_thread(both.wait), asyncio.to_thread(both.wait))
 
 
 class Hidden(unittest.TestCase):

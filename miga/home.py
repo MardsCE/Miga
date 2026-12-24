@@ -11,6 +11,7 @@
 """
 import os
 import sys
+import urllib.request
 from pathlib import Path
 
 
@@ -27,6 +28,10 @@ BIN, APP, SEARXNG, DATA, LOG = (HOME / name for name in ("bin", "app", "searxng"
 SETTINGS = {"MIGA_BIND": "LISTEN", "MIGA_PORT": "PORT", "MIGA_HOSTS": "HOSTS", "MIGA_ENGINES": "ENGINES", "MIGA_CACHE_HOURS": "CACHE_HOURS",
             "MIGA_ARCHIVE": "ARCHIVE", "MIGA_REDDIT": "REDDIT", "MIGA_CONTACT": "CONTACT",
             "MIGA_SEARXNG_URL": "SEARXNG_URL"}
+
+
+# Asks a program of this computer. Many have a proxy set, in the system or in the terminal, which would look for it somewhere else.
+ask = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
 
 def written():

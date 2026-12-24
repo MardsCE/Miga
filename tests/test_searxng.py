@@ -238,7 +238,7 @@ class Running(Base):
         place, key = s.url.rsplit("/", 1)
         for path in ("/", "/config", "/search?q=x", f"/{key[:-1]}/", "/%C3%B1/", f"/x/../{key}x/"):
             with self.subTest(path), self.assertRaises(urllib.error.HTTPError) as e:
-                x.LOCAL(place + path, timeout=10)
+                x.home.ask(place + path, timeout=10)
             self.assertEqual((e.exception.code, e.exception.read()), (403, b""))
             e.exception.close()
         port = int(place.rsplit(":", 1)[1])

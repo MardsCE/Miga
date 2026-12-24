@@ -31,10 +31,9 @@ def serve(watched=False):
 
 def status():
     from . import background, home
-    import urllib.request
     if not background.answers():
         raise background.Problem(f"Miga is not running. Start it with: miga start\nThe last thing it said: {background.told()}")
-    with urllib.request.urlopen(home.address(), timeout=5) as r:
+    with home.ask(home.address(), timeout=5) as r:
         print(r.read().decode())
 
 

@@ -1,4 +1,4 @@
-"""The processes that parse pages.
+"""The processes that parse pages, seen from the service. What each one does, and its limits, are in process.py.
 
 Nobody has vetted those pages, so each is parsed in a process that can be stopped, with a limit on its memory. Those processes and
 the parsers take most of the memory of the service, and most of the time nobody is reading: after a minute they are closed, and
@@ -6,100 +6,120 @@ they open again while the next page downloads. That is why nothing here, nor in 
 """
 import asyncio
 import contextlib
-import ctypes
-import functools
 import multiprocessing
-import resource
+import os
 import threading
-from concurrent.futures import BrokenExecutor, ProcessPoolExecutor
-from multiprocessing import forkserver
+from multiprocessing import util
+from multiprocessing.connection import wait
+
+from .process import NotParsed, give_back, serve, take_along
 
 REST_S = 60
-MEMORY = 1536 << 20
+OPEN_S = 60         # loading the parsers takes half a second, and much more on a slow disk with an antivirus
+PAGES = 40          # a huge document leaves its process bloated for good; replacing it after this many pages gives the memory back
 
-try:
-    TRIM = ctypes.CDLL("libc.so.6").malloc_trim
-except (OSError, AttributeError):       # not glibc
-    TRIM = None
-
-
-def give_back():
-    """Returns to the system the memory that is no longer used. Without this, a large page is paid for until the process ends."""
-    if TRIM:
-        TRIM(0)
+# Copied from a process that has already loaded the parsers, a new one is ready at once and shares most of its memory with the others. Windows
+# cannot do that: there each one loads its own.
+COPIED = "forkserver" in multiprocessing.get_all_start_methods()
+MOST = 4 if COPIED else 3       # where each one weighs 28 MB, the fourth is not worth it: with three searches at once, 4.3 pages of each arrived instead of 4.1
 
 
-def limit_memory():
-    resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+class Process:
+    """One of them. Its methods block, except `kill`."""
 
+    def __init__(self):
+        context = multiprocessing.get_context("forkserver" if COPIED else "spawn")
+        if COPIED:
+            context.set_forkserver_preload(["miga.extract", "pypdf"])
+            os.makedirs(util.get_temp_dir(), 0o700, exist_ok=True)      # after a few days at rest the system may have deleted it, and Python does not look
+        self.pipe, theirs = context.Pipe()
+        self.process = context.Process(target=serve, args=(theirs,), daemon=True)
+        self.process.start()
+        theirs.close()              # so that the pipe breaks when the process ends
+        self.left = PAGES
+        self.alive, self.kill = self.process.is_alive, self.process.kill
 
-def extract(*page):
-    from .extract import extract
-    return extract(*page)
+    def ready(self):
+        # Not only the pipe: on Windows, one that ends before it takes its end of it does not break it.
+        if self.pipe not in wait([self.pipe, self.process.sentinel], OPEN_S):
+            self.kill()
+            raise NotParsed("its process did not start")
+        self._receive()
+
+    def ask(self, timeout, fn, args):
+        with contextlib.suppress(OSError):
+            self.pipe.send((timeout, fn, args))
+        return self._receive()
+
+    def _receive(self):
+        try:
+            return self.pipe.recv()
+        except (EOFError, OSError):
+            raise NotParsed("its process ended") from None
+
+    def end(self):
+        self.kill()
+        self.process.join()
 
 
 class Workers:
-    """One single-process pool per slot. The clock starts when a page gets its process, and a page that hangs, or that
-    nobody is waiting for any more, takes down only its own."""
+    """One process per slot. The clock starts when a page gets its process, and a page that hangs, or that nobody is waiting for
+    any more, takes down only its own."""
 
     door = threading.Lock()     # nothing opens while something closes. For all of them, because the process they are copied from is the same
 
     def __init__(self, n, rest=REST_S):
-        self.pools = [None] * n             # for each slot, the task that opens its pool
+        self.slots = [None] * n             # for each one, the task that opens its process
         self.free, self.turn = set(range(n)), asyncio.Semaphore(n)
-        self.coming, self.rest, self.alarm = 0, rest, None
-        self.context = multiprocessing.get_context("forkserver")
-        self.context.set_forkserver_preload(["miga.extract"])      # new processes start with the parsers loaded
+        self.coming, self.rest, self.alarm, self.closed = 0, rest, None, False
+        take_along()
 
     async def run(self, fn, *args, timeout):
         async with self.turn:
-            slot = min(self.free, key=lambda s: self.pools[s] is None)      # one that is already open, if there is any
+            slot = min(self.free, key=lambda s: self.slots[s] is None)      # one that is already open, if there is any
             self.free.remove(slot)
             try:
-                return await self._run(slot, functools.partial(fn, *args), timeout)
+                return await self._run(slot, fn, args, timeout)
             finally:
                 self.free.add(slot)
                 self._set_alarm()
 
-    async def _run(self, slot, call, timeout):
-        pool = await asyncio.shield(self._open(slot))
+    async def _run(self, slot, fn, args, timeout):
+        process = await asyncio.shield(self._open(slot))
         healthy = False
         try:
-            result = await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(pool, call), timeout)
-            healthy = True
-            return result
-        except (TimeoutError, BrokenExecutor):
-            raise
-        except Exception:
-            healthy = True          # the document is bad, not the process
-            raise
+            fine, answer = await asyncio.wait_for(asyncio.to_thread(process.ask, timeout, fn, args), timeout)
+            process.left -= 1
+            healthy = process.left > 0
         finally:
-            if not healthy:
-                self.pools[slot] = None
-                answers = pool._result_queue        # gone once it is told to stop
-                pool.terminate_workers()
-                if answers:         # killed halfway through an answer, the thread that reads it would wait for the rest forever
-                    answers._writer.close()
+            if not healthy:         # it also wakes up the thread that waits for its answer
+                process.kill()
+                self.slots[slot] = None
+        if not healthy:
+            self._open(slot)
+        if not fine:
+            raise answer
+        return answer
 
     def _open(self, slot):
-        task = self.pools[slot]
-        if task is None or (task.done() and (task.cancelled() or task.exception())):
-            # In a thread, because the first process waits for the parsers to load.
-            task = self.pools[slot] = asyncio.create_task(asyncio.to_thread(self._start))
+        task = self.slots[slot]
+        if task is None or (task.done() and (task.cancelled() or task.exception() or not task.result().alive())):
+            task = self.slots[slot] = asyncio.create_task(asyncio.to_thread(self._start))      # in a thread, because the parsers take a while to load
         return task
 
     def _start(self):
         with self.door:
-            # A huge document leaves its process bloated for good; replacing it gives the memory back.
-            pool = ProcessPoolExecutor(1, self.context, limit_memory, max_tasks_per_child=40)
-            pool.submit(abs, 0)
-            return pool
+            process = Process()
+        process.ready()
+        if self.closed:         # meanwhile, so `close` did not see it
+            process.end()
+        return process
 
     @contextlib.contextmanager
     def expecting(self):
         """While a page downloads: its process gets ready meanwhile, so that it does not have to wait for it."""
         self.coming += 1
-        closed = [s for s in self.free if self.pools[s] is None]
+        closed = [s for s in self.free if self.slots[s] is None]
         if closed and self.coming > len(self.free) - len(closed):
             self._open(closed[0])
         try:
@@ -114,31 +134,35 @@ class Workers:
         self.alarm = asyncio.get_running_loop().call_later(self.rest, self._sleep)
 
     def _sleep(self):
-        if self.coming or len(self.free) < len(self.pools):
+        if self.coming or len(self.free) < len(self.slots):
             return              # whoever is working sets the alarm again when it finishes
         closing = self._opened()
-        self.pools = [None if t and t.done() else t for t in self.pools]
+        self.slots = [None if t and t.done() else t for t in self.slots]
         asyncio.get_running_loop().run_in_executor(None, self._close, closing)
 
     def _opened(self):
-        return [t.result() for t in self.pools if t and t.done() and not t.cancelled() and not t.exception()]
+        return [t.result() for t in self.slots if t and t.done() and not t.cancelled() and not t.exception()]
 
-    def _close(self, pools):
+    def _close(self, processes):
         with self.door:
-            for p in pools:
-                p.shutdown()
+            for p in processes:
+                p.end()
             # Python has no public way to stop the process the others are copied from, which weighs as much as they do. It only ends
             # after every copy, so with one left this would wait, and nothing could open meanwhile.
-            if not multiprocessing.active_children() and (stop := getattr(forkserver._forkserver, "_stop", None)):
-                stop()
+            if COPIED and not multiprocessing.active_children():
+                from multiprocessing import forkserver, resource_tracker
+                for helper in forkserver._forkserver, resource_tracker._resource_tracker:       # the second one, which looks after things not used here, comes with the first
+                    with contextlib.suppress(FileNotFoundError):    # its socket, if the system deleted that folder; by then it has ended
+                        getattr(helper, "_stop", lambda: None)()
         give_back()
 
     async def warm(self):
         """Opens every process ahead of time; otherwise the first search after a start would miss pages."""
-        await asyncio.gather(*(self.run(abs, 0, timeout=60) for _ in self.pools), return_exceptions=True)
+        await asyncio.gather(*(self.run(abs, 0, timeout=60) for _ in self.slots), return_exceptions=True)
 
     def close(self):
+        self.closed = True
         if self.alarm:
             self.alarm.cancel()
         for p in self._opened():
-            p.shutdown(wait=False, cancel_futures=True)
+            p.kill()

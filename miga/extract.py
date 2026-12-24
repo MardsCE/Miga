@@ -8,11 +8,10 @@ from collections import Counter
 warnings.filterwarnings("ignore", message="SOCKS support in urllib3")       # trafilatura can download pages too; here it never does
 import trafilatura
 from lxml import etree, html
-from pypdf import PdfReader
 
 from . import doubt, forum, papers
 from .doubt import MENUS
-from .workers import give_back
+from .process import give_back
 
 MAX_TEXT = 500_000
 MAX_PDF_PAGES = 200
@@ -237,6 +236,7 @@ def _keep_data_tables(tree):
 
 
 def _pdf(body):
+    from pypdf import PdfReader         # 16 MB and a tenth of a second, and few pages are PDFs
     r = PdfReader(io.BytesIO(body))
     if r.is_encrypted and not r.decrypt(""):
         raise ValueError("PDF is password-protected")

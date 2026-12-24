@@ -21,7 +21,7 @@ def forward(message, url, version):
     if version:
         headers["MCP-Protocol-Version"] = version
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, json.dumps(message).encode(), headers), timeout=180) as r:
+        with home.ask(urllib.request.Request(url, json.dumps(message).encode(), headers), timeout=180) as r:
             answer = r.read()
     except urllib.error.HTTPError as e:
         answer = e.read()

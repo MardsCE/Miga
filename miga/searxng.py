@@ -44,9 +44,6 @@ START_S = 90                # the first time, on a slow machine, a lot has to be
 ANSWER_S = 5                # a healthy one says it is there in much less
 LONGEST_WAIT_S = 60
 
-# Straight to this machine, whatever proxy the system has.
-LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
-
 
 class Unavailable(OSError):
     """It cannot run now. The text says why."""
@@ -132,12 +129,12 @@ class SearXNG:
     def get(self, path, timeout=25):
         """The body of its answer."""
         if self.theirs:
-            with urllib.request.urlopen(self.theirs + path, timeout=timeout) as r:
+            with home.ask(self.theirs + path, timeout=timeout) as r:
                 return r.read()
         for again in (True, False):
             with self._open() as (process, url):
                 try:
-                    with LOCAL(url + path, timeout=timeout) as r:
+                    with home.ask(url + path, timeout=timeout) as r:
                         body = r.read()
                     self.falls = 0
                     return body
@@ -201,7 +198,7 @@ class SearXNG:
 
     def _answers(self, url):
         try:
-            with LOCAL(url + "/healthz", timeout=ANSWER_S):
+            with home.ask(url + "/healthz", timeout=ANSWER_S):
                 return True
         except (OSError, http.client.HTTPException):
             return False
