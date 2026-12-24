@@ -76,12 +76,17 @@ def attempt(what, *args):
         return type(e).__name__
 
 
+def serve(pipe, jailed=True):
+    from miga import process
+    process.serve(pipe, jailed)
+
+
 def liar(pipe, jailed=True):
     """A process that a page took over. What it answers would run a program in whoever loads it with pickle."""
     class Bomb:
         def __reduce__(self):
             return os.abort, ()
-    pipe.send_bytes(b"[]")
+    pipe.send_bytes(b"[null, []]")
     with contextlib.suppress(EOFError, OSError):
         while True:
             pipe.recv()

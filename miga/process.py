@@ -18,6 +18,7 @@ import sys
 
 # The hardest pages that can be read in time needed 460 MB. With four processes, it adds up to the 3 GB that the container allows.
 MEMORY = 768 << 20
+OPEN_S = 60             # loading the parsers takes half a second, and much more on a slow disk with an antivirus
 LATE_S = 5              # how long after its time was up a page that hangs is cut if there is no service left to do it
 
 JOB_LIMITS = 9          # JobObjectExtendedLimitInformation
@@ -39,27 +40,26 @@ def job_limits(flags, memory=0, processes=0):
 
 
 def join_job(flags, memory=0, processes=0):
-    """Windows: puts this process, and those it starts from now on, in a new group with these limits. Returns the handle, which nobody else has."""
+    """Windows: puts this process, and those it starts from now on, in a new group with these limits, for as long as it lives."""
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateJobObjectW.restype = kernel.GetCurrentProcess.restype = ctypes.c_void_p
     job, me, limits = ctypes.c_void_p(kernel.CreateJobObjectW(None, None)), ctypes.c_void_p(kernel.GetCurrentProcess()), job_limits(flags, memory, processes)
     if not (job and kernel.SetInformationJobObject(job, JOB_LIMITS, limits, len(limits)) and kernel.AssignProcessToJobObject(job, me)):
         raise ctypes.WinError(ctypes.get_last_error())
-    return job
+    if not flags & KILL_ON_CLOSE:       # the limits stay, and without the handle this process cannot change them
+        kernel.CloseHandle(job)
 
 
 @functools.cache
 def take_along():
     """Windows: every process that this one starts from now on ends with it, even when it is killed. On the other systems, see `serve`."""
     if sys.platform == "win32":
-        join_job(KILL_ON_CLOSE)         # the system closes the handle when this process ends, and nobody does before
+        join_job(KILL_ON_CLOSE)         # its handle stays open on purpose: the system closes it when this process ends, however it ends
 
 
 def limit_memory():
     if sys.platform == "win32":
-        job = join_job(PROCESSES | PROCESS_MEMORY | NO_CRASH_DIALOG, MEMORY, processes=1)
-        ctypes.WinDLL("kernel32").CloseHandle(job)      # the limits stay, and without it this process cannot change them
-        return
+        return join_job(PROCESS_MEMORY | NO_CRASH_DIALOG, MEMORY)
     import resource
     limit = MEMORY + (reserved(resource) if sys.platform == "darwin" else 0)
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
@@ -108,9 +108,8 @@ def serve(pipe, jailed=True):
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # Ctrl+C reaches everything in the terminal, and it is for the service to decide
     limit_memory()
     from . import extract, jail     # noqa: F401
-    cannot = jail.shut() if jailed else []
     with contextlib.suppress(EOFError, OSError):        # the service is gone
-        pipe.send_bytes(json.dumps(cannot).encode())
+        pipe.send_bytes(_answer(OPEN_S, jail.shut if jailed else list, ()))
         while True:
             pipe.send_bytes(_answer(*pipe.recv()))      # with no name for the page, which would be kept until the next one
 

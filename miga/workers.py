@@ -9,14 +9,15 @@ import contextlib
 import json
 import multiprocessing
 import os
+import sys
 import threading
 from multiprocessing import util
 from multiprocessing.connection import wait
 
-from .process import NotParsed, give_back, serve, take_along
+from .jail import PROMISED
+from .process import OPEN_S, NotParsed, give_back, serve, take_along
 
 REST_S = 60
-OPEN_S = 60         # loading the parsers takes half a second, and much more on a slow disk with an antivirus
 LONGEST_ANSWER = 16 << 20       # the longest text takes 6 MB
 PAGES = 40          # a huge document leaves its process bloated for good; replacing it after this many pages gives the memory back
 
@@ -32,7 +33,7 @@ class Process:
     def __init__(self, jailed=True):
         context = multiprocessing.get_context("forkserver" if COPIED else "spawn")
         if COPIED:
-            context.set_forkserver_preload(["miga.extract", "miga.jail", "pypdf"])
+            context.set_forkserver_preload(["miga.extract", "miga.jail", "pypdf", "pypdf.filters"])
             os.makedirs(util.get_temp_dir(), 0o700, exist_ok=True)      # after a few days at rest the system may have deleted it, and Python does not look
         self.pipe, theirs = context.Pipe()
         self.process = context.Process(target=serve, args=(theirs, jailed), daemon=True)
@@ -46,7 +47,11 @@ class Process:
         if self.pipe not in wait([self.pipe, self.process.sentinel], OPEN_S):
             self.kill()
             raise NotParsed("its process did not start")
-        self.cannot = self._receive()
+        failure, answer = self._receive()
+        if failure:
+            self.kill()
+            raise NotParsed(answer)
+        self.cannot, self.why = answer or ([], "")
 
     def ask(self, timeout, fn, args):
         with contextlib.suppress(OSError):
@@ -55,11 +60,12 @@ class Process:
 
     def _receive(self):
         try:
-            return json.loads(self.pipe.recv_bytes(LONGEST_ANSWER))
+            failure, answer = json.loads(self.pipe.recv_bytes(LONGEST_ANSWER))
+            return failure, answer
         except (EOFError, OSError):
             raise NotParsed("its process ended") from None
-        except (ValueError, RecursionError):
-            raise NotParsed("its process did not answer in JSON") from None
+        except (ValueError, TypeError, RecursionError):
+            raise NotParsed("its process did not answer as it should") from None
 
     def end(self):
         self.kill()
@@ -76,7 +82,7 @@ class Workers:
         self.slots = [None] * n             # for each one, the task that opens its process
         self.free, self.turn = set(range(n)), asyncio.Semaphore(n)
         self.coming, self.rest, self.alarm, self.closed = 0, rest, None, False
-        self.odd, self.cannot = 0, None
+        self.odd, self.protection = 0, None         # for /health
         take_along()
 
     async def run(self, fn, *args, timeout):
@@ -113,18 +119,28 @@ class Workers:
         return task
 
     def _start(self):
-        # On a system where nobody has tried it, the jail could leave a process unable to answer. Reading pages goes first: after two in a row, without it.
-        jailed = self.odd < 2
-        try:
-            process = self._ready(jailed)
-            self.odd *= not jailed
-        except NotParsed:
-            if self.closed or not jailed:
-                raise
-            process = self._ready(jailed=False)
-            self.odd += 1       # not before: if this one does not open either, it was something else
-        self.cannot = process.cannot
+        # On a system where nobody has tried it, closing itself in could leave a process unable to answer. Reading pages goes first: after two in a row
+        # that do not open like that but do without it, the rest go without it.
+        if self.odd < 2:
+            try:
+                process = self._ready(jailed=True)
+                self.odd = 0
+                self._tell(process.cannot, process.why)
+                return process
+            except NotParsed as e:
+                if self.closed:
+                    raise
+                self.why = str(e)
+        process = self._ready(jailed=False)
+        self.odd += 1       # not before: if this one does not open either, it was something else
+        self._tell([], f"one that closed itself in did not open: {self.why}")
         return process
+
+    def _tell(self, cannot, why):
+        before, could = self.protection, sorted(PROMISED - set(cannot))
+        self.protection = {"cannot": cannot, "could": could, "why": why}
+        if could and self.protection != before:
+            print(f"Pages are read as always, but on this system what parses them could {', '.join(could)} ({why})", file=sys.stderr, flush=True)
 
     def _ready(self, jailed):
         with self.door:
