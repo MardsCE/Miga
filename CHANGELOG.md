@@ -1,12 +1,12 @@
 # Changes
 
-## 0.3.0 (not published yet)
+## 0.3.0 (24 December 2026)
 It no longer needs Docker, on Windows, macOS or Linux. **To update,** run the command in the [README](https://github.com/MardsCE/Miga/blob/v0.3.0/README.md#or-with-one-command). It
 stops the version that ran in Docker, keeps your settings, and deletes that version once this one works. If this one does not work on your computer, the other starts again.
 
 **Lighter, and easier to install**
 - One command on each system, Windows included, with no administrator and nothing to install first. It downloads about 120 MB instead of 176, and takes 230 MB of disk instead of 480.
-- It uses less memory than in Docker: 270 MB at its highest instead of 320, and 149 at rest instead of 201. After 15 minutes without searches SearXNG closes, and it stays at 87.
+- It uses less memory than in Docker, measured on Linux: 270 MB at its highest instead of 320, and 149 at rest instead of 201. After 15 minutes without searches SearXNG closes, and it stays at 87.
   [How it was measured](https://github.com/MardsCE/Miga/blob/v0.3.0/evals/README.md#memory-and-processor).
 - `miga connect` and `miga disconnect` work the same on the three systems, with nine agents. They keep the comments of the files they edit.
 - An update is first tried at another address, while the version you have is still at work. If it fails, nothing has been touched.

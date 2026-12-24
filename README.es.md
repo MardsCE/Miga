@@ -27,7 +27,7 @@ Se llama Miga porque sigue el rastro hasta la página que pidió tu agente y, si
 
 ## Instalar
 No hace falta nada antes: ni Docker, ni Python, ni ser administrador. Descarga unos 120 MB, ocupa 230 MB de disco, todo en una carpeta (`~/.miga`), y unos 150 MB de
-memoria en reposo, o 90 si lleva un cuarto de hora sin buscar ([comparado con otros](evals/README.md#memory-and-processor)).
+memoria en reposo, o 90 si lleva un cuarto de hora sin buscar (en Linux: [comparado con otros](evals/README.md#memory-and-processor)).
 
 ### Que lo haga tu agente
 Pega esto en Hermes, OpenClaw, Claude Code, Codex o cualquier otro agente que pueda ejecutar comandos:

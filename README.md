@@ -28,7 +28,7 @@ bread at the end, it says so.
 
 ## Install
 Nothing is needed first: no Docker, no Python, no administrator. It downloads about 120 MB, takes 230 MB of disk, all in one folder (`~/.miga`), and about 150 MB of
-memory at rest, or 90 after a quarter of an hour without searches ([how that compares](evals/README.md#memory-and-processor)).
+memory at rest, or 90 after a quarter of an hour without searches (on Linux: [how that compares](evals/README.md#memory-and-processor)).
 
 ### Let your agent do it
 Paste this into Hermes, OpenClaw, Claude Code, Codex, or any other agent that can run commands:
