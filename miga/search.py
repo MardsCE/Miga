@@ -12,13 +12,11 @@ import sqlite3
 import threading
 import time
 import urllib.parse
-import urllib.request
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
 from . import related
 
-SEARXNG_URL = os.environ.get("SEARXNG_URL", "http://searxng:8080")
 CACHE_HOURS = float(os.environ.get("CACHE_HOURS", 24))
 
 # Minimum seconds between queries to each engine. The first two tolerate steady use; the others give very good
@@ -198,10 +196,9 @@ class Cache:
                                 "ORDER BY expires DESC LIMIT -1 OFFSET ?)", (self.max_rows,))
 
 
-def query_searxng(q, engines, extra):
+def query_searxng(searxng, q, engines, extra):
     p = {**extra, "q": q, "format": "json", "engines": ",".join(engines)}
-    with urllib.request.urlopen(f"{SEARXNG_URL}/search?{urllib.parse.urlencode(p)}", timeout=25) as r:
-        return json.load(r)
+    return json.loads(searxng.get(f"/search?{urllib.parse.urlencode(p)}"))
 
 
 def merge(answers):
@@ -215,7 +212,7 @@ def merge(answers):
     for a in answers:
         for place, r in enumerate(a["results"], 1):
             places = r.get("positions") or [place]
-            weight = r.get("score", 0) / (len(places) * sum(1 / p for p in places)) or 1        # its engine's, set in compose.yml
+            weight = r.get("score", 0) / (len(places) * sum(1 / p for p in places)) or 1        # its engine's, set in searxng.yml
             _, *address = urllib.parse.urlsplit(r["url"])
             key = (*address, r.get("template"), r.get("img_src") or "")
             if (first := pages.get(key)) is None:
@@ -238,7 +235,7 @@ def merge(answers):
 
 
 class Search:
-    def __init__(self, scheduler, cache, query=query_searxng, sleep=time.sleep):
+    def __init__(self, scheduler, cache, query, sleep=time.sleep):
         self.scheduler, self.cache, self.query, self.sleep = scheduler, cache, query, sleep
         self.pools = {n: ThreadPoolExecutor(8, n) for n in scheduler.engines}      # one that hangs only uses up its own threads
         self.recent = deque(maxlen=5)          # did the latest real searches return anything?
@@ -397,6 +394,5 @@ def selected_engines():
     return {n: PACE[n] for n in wanted or PACE}
 
 
-def loaded_engines():
-    with urllib.request.urlopen(f"{SEARXNG_URL}/config", timeout=10) as r:
-        return {e["name"] for e in json.load(r)["engines"]}
+def loaded_engines(searxng):
+    return {e["name"] for e in json.loads(searxng.get("/config"))["engines"]}

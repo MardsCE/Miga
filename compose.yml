@@ -21,7 +21,7 @@ services:
     environment:
       # Every engine is asked with a request of its own, and one that hangs keeps its thread busy: with the usual 4, two searches could fill them.
       GRANIAN_BLOCKING_THREADS: 16
-      # These engines passed the probe in docs/how-it-works.md. Pacing, cooldowns and the cache live in miga/search.py.
+      # These engines passed the probe in docs/how-it-works.md. Pacing, cooldowns and the cache live in miga/search.py. The same as miga/searxng.yml.
       SETTINGS: |
         use_default_settings:
           engines:

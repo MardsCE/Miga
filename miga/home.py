@@ -3,6 +3,7 @@
   ~/.miga/                 or the folder in MIGA_HOME
     app/VERSION/           Miga and the Python packages it needs
     searxng/COMMIT/        SearXNG as its authors publish it, unmodified
+    searxng/temp-.../      its notes, only while Miga runs
     data/                  the cache
     log/                   what the service prints
 """
