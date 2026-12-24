@@ -1,17 +1,18 @@
 """MCP over standard input and output, for programs that can only start a command:
 
-  docker exec -i miga-server-1 .venv/bin/python -m miga stdio
+  miga stdio        (with Docker: docker exec -i miga-server-1 .venv/bin/python -m miga stdio)
 
-Every message is handed to the service that is already running, so all agents share one cache and one pace.
+Every message is handed to the service, so all agents share one cache and one pace. If it is not running, it is started.
 """
 import json
+import os
 import sys
 import threading
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-URL = "http://127.0.0.1:8890/mcp"
+from . import background, home
 
 
 def forward(message, url, version):
@@ -36,9 +37,21 @@ def forward(message, url, version):
     return {**d, "jsonrpc": "2.0", "id": message["id"]}
 
 
-def main(url=URL, lines=None, out=None):
+def wake():
+    """Starts the service if nobody did. Whatever goes wrong is told to the agent when it asks for something."""
+    try:
+        background.start()
+    except (background.Problem, OSError) as e:
+        print(f"miga: {e}", file=sys.stderr, flush=True)       # agents keep this in their logs
+
+
+def main(url=None, lines=None, out=None):
     lines, out = lines or sys.stdin.buffer, out or sys.stdout.buffer
     lock, version = threading.Lock(), None
+    if url is None:
+        url = f"{home.address()}/mcp"
+        if not os.environ.get("SEARXNG_URL"):       # in the container it is always running
+            wake()
 
     def send(d):
         with lock:

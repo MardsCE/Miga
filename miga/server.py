@@ -31,7 +31,7 @@ from .reader import Failure, NotAllowed, Reader, caveats, in_content
 from .search import CACHE_HOURS, BadRequest, Cache, Scheduler, Search, loaded_engines, outage, selected_engines, warnings
 
 HOST = os.environ.get("LISTEN", "127.0.0.1")       # the container sets 0.0.0.0; compose decides what is published
-PORT = 8890
+PORT = int(os.environ.get("PORT") or 8890)
 DATA_DIR = os.environ.get("DATA_DIR", ".")
 # Names it answers to. Without this, a web page open in the browser could use it.
 HOSTS = {"localhost", "127.0.0.1", "[::1]", "host.docker.internal", "miga",

@@ -16,4 +16,4 @@ USER app
 ENV LISTEN=0.0.0.0 DATA_DIR=/data
 VOLUME /data
 EXPOSE 8890
-CMD [".venv/bin/python", "-m", "miga"]
+CMD [".venv/bin/python", "-m", "miga", "serve"]

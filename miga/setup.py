@@ -1,0 +1,149 @@
+"""What the installers call once Miga is in its folder, and how it leaves again."""
+import compileall
+import contextlib
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import sysconfig
+import urllib.request
+from pathlib import Path
+
+from . import background, home
+
+
+def free_port():
+    """The port of the settings or, if another program has it, the next free one, which is written down."""
+    first = int({**home.written(), **os.environ}.get("MIGA_PORT") or 8890)
+    for port in range(first, min(first + 20, 65536)):
+        with socket.socket() as s:
+            s.settimeout(1)
+            if s.connect_ex(("127.0.0.1", port)):
+                break
+    else:
+        raise background.Problem(f"ports {first} to {port} are all taken. Put a free one in {home.HOME / '.env'}: MIGA_PORT=...")
+    if port != first:
+        home.change("MIGA_PORT", port)
+        print(f"! Another program uses port {first}, so Miga takes {port} (written in {home.HOME / '.env'})")
+
+
+def command():
+    """Puts `miga` in a place that stays the same from one version to the next, since agents write it down."""
+    home.private(home.HOME)
+    home.BIN.mkdir(exist_ok=True)
+    name = "miga.exe" if background.WINDOWS else "miga"
+    ours, there = Path(sys.executable).parent / name, home.BIN / name
+    if background.WINDOWS:
+        old = there.with_suffix(".old.exe")
+        old.unlink(missing_ok=True) if not _busy(old) else None
+        if there.exists():
+            there.replace(old)      # one that is running can be renamed, but not written over
+        shutil.copy2(ours, there)
+    else:
+        new = there.with_name("miga.new")
+        new.unlink(missing_ok=True)
+        new.symlink_to(ours)
+        new.replace(there)
+    return there
+
+
+def _busy(path):
+    try:
+        with open(path, "r+b"):
+            return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def compiled():
+    """Otherwise the first start, and the first page, would wait for it. uv can do it, but it takes ten times longer: it opens a Python for each core."""
+    compileall.compile_dir(sysconfig.get_path("purelib"), quiet=2, workers=min(8, os.cpu_count() or 1))
+
+
+def from_docker():
+    """The version before this one ran in Docker, from the same folder. It is stopped, so that this one can take its address. Returns two
+    functions: one deletes it for good, the other starts it again."""
+    file = home.HOME / "compose.yml"
+    if not file.exists() or not shutil.which("docker"):
+        return lambda: None, lambda: None
+
+    def compose(*command):
+        return background._run("docker", "compose", "--project-directory", str(home.HOME), "-f", str(file), *command, check=False).returncode == 0
+    if not compose("stop"):
+        return lambda: None, lambda: None
+
+    def forget():
+        if compose("down", "--volumes"):
+            print("✓ The version that ran in Docker is gone. Its images stay until you run: docker image prune -a")
+        for name in ("compose.yml", "install.sh"):
+            (home.HOME / name).unlink(missing_ok=True)
+    return forget, lambda: compose("start")
+
+
+def older():
+    """Deletes the other versions, except what is still open."""
+    here = Path(sys.prefix)
+    if here.parent == home.APP:
+        for other in home.APP.iterdir():
+            if other != here:
+                shutil.rmtree(other, ignore_errors=True)
+
+
+def works():
+    """A real search: that it runs does not tell whether this network is allowed to search."""
+    url = home.address()
+    try:
+        with urllib.request.urlopen(f"{url}/search?q=wikipedia&limit=3", timeout=60) as r:
+            found = json.load(r)["results"]
+    except (OSError, ValueError, KeyError):
+        found = None
+    print(f"✓ Miga is searching at {url}" if found else
+          f"! Miga is running, but the search engines are not answering this network right now. Details: {url}/health")
+
+
+def setup(agents):
+    compiled()
+    if background.pid() is not None:
+        background.stop()
+    forget, bring_back = from_docker()
+    try:
+        if background.answers():
+            raise background.Problem(f"another Miga is running at {home.address()}, maybe in Docker. Stop it first: docker compose -p miga down")
+        free_port()
+        note = None if {**home.written(), **os.environ}.get("MIGA_AUTOSTART") == "0" else background.register()
+        background.start()
+    except BaseException:
+        bring_back()
+        raise
+    command()
+    forget()
+    works()
+    if note:
+        print(f"! {note}")
+    older()
+
+
+OURS = ("app", "bin", "data", "log", "python", "searxng", "lock", "pid", ".env")
+
+
+def uninstall():
+    background.stop()
+    background.unregister()
+    # What is ours and not the whole folder: somebody may have pointed MIGA_HOME at one that holds other things.
+    if background.WINDOWS:      # nobody can delete the program that is running, so another one does it in a moment
+        names = ",".join(f"'{n}'" for n in OURS)
+        subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                          f"Start-Sleep 2; foreach ($n in {names}) {{ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $env:MIGA_GONE $n) }}; "
+                          "[IO.Directory]::Delete($env:MIGA_GONE)"], env={**os.environ, "MIGA_GONE": str(home.HOME)}, cwd=Path.home(),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        for name in OURS:
+            path = home.HOME / name
+            shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            home.HOME.rmdir()
+    print(f"✓ Miga is gone, with its files in {home.HOME}")
