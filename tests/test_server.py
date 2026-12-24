@@ -27,6 +27,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
     async def start(self, query, page=PAGE, searxng=None):
         http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: reply(page)))
         service = Service(Search(Scheduler({"a": 0}), Cache(":memory:", "searches", 3600), query), Reader(Cache(":memory:", "pages", 3600), http), searxng)
+        self.service = service
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config(service.app(), log_level="error"))
@@ -79,6 +80,14 @@ class HTTP(Base):
             for path in ("/search?q=x", "/read?url=https://x.test/", "/mcp"):
                 self.assertEqual((await self.http.get(path, headers=h)).status_code, 403, (h, path))
         self.assertEqual((await self.http.get("/search?q=x", headers={"origin": "http://localhost:3000"})).status_code, 200)
+
+
+    async def test_it_says_when_what_parses_pages_is_not_closed_in(self):
+        await self.start(fine)
+        self.assertIn("start programs", (await self.http.get("/health")).json()["parsers"]["cannot"])
+        self.service.reader.workers.protection = lambda: {"cannot": [], "could": ["read files"], "why": "landlock: OSError(38)"}
+        self.assertEqual((await self.http.get("/health")).json()["parsers"]["why"], "landlock: OSError(38)")
+        self.assertIn("What parses pages could read files.", (await self.http.get("/")).text)
 
 
 class MCP(Base):
