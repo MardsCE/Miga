@@ -6,12 +6,12 @@ from collections import Counter
 from typing import NamedTuple
 
 SIZE = 400                 # characters per passage
-LONGEST_ROW = 1400
+LONGEST_ROW = 1400         # a heading that is longer is not one, and every passage under it would carry it
 WHOLE_TABLE = 4000         # a matching table up to this size is returned complete
 MAX_TERMS = 64             # query words considered
 FRAGMENTS = 2              # how much more the fragments of words count than the whole words
 SAME = 0.8                 # with this share of its words in one already chosen, and no new figure, it only repeats it
-RULE = re.compile(r"^\|[-:| ]+\|?\s*$")
+RULE = re.compile(r"^\|[-:| ]++\s*$")
 FIGURE = re.compile(r"\d+(?:[.,:/]\d+)*")
 SENTENCE_END = re.compile(r"[.!?…][\"'”’»)\]]*(?:\[\d+\])*\s+|[。！？][」』”）]*")
 REFERENCES = re.compile(r"^(references|bibliography|citations|sources|notes|footnotes|further reading|external links|see also|"
@@ -96,7 +96,7 @@ def split(text, title=""):
     i = 0
     while i < len(lines):
         line = lines[i]
-        if line[0] == "#" and (m := re.match(r"#{1,6} +(.+)", line)):
+        if line[0] == "#" and len(line) <= LONGEST_ROW and (m := re.match(r"#{1,6} +(.+)", line)):
             flush()
             heading, goes_on, i = m[1].strip(), False, i + 1
         elif line.startswith("|"):
@@ -105,7 +105,9 @@ def split(text, title=""):
             rows = []
             while i < len(lines) and lines[i].startswith("|"):
                 if not RULE.match(lines[i]):
-                    rows.append(re.sub(r"\s*\|\s*", "|", lines[i])[:LONGEST_ROW])
+                    # Not with an expression: it tries every space of a run again, and half a million of them in a row would stop the service for minutes.
+                    *cells, last = lines[i].split("|")
+                    rows.append("|".join([*map(str.strip, cells), last.lstrip()])[:LONGEST_ROW])
                 i += 1
             if not rows:
                 continue
