@@ -19,6 +19,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# These check that something takes no longer than it should, by tenths of a second. They go at the end, with nothing else at work: next to others, a slow
+# machine fails them for no reason, and with a wider margin they would not notice what they are there for.
+ALONE = ("tests.test_reader.Limits", "tests.test_reader.Tables", "tests.test_search.SearchTest", "tests.test_workers.Bounds")
 TIMEOUT = 600       # seconds for one class; the slowest takes less than one minute
 
 
@@ -77,11 +80,20 @@ def main():
             wanted[name] = loader.loadTestsFromName(name).countTestCases()
     else:
         wanted = classes(loader.discover(str(ROOT / "tests"), top_level_dir=str(ROOT)))
+        assert not (gone := set(ALONE) - set(wanted)), f"in ALONE, but there is no such class: {gone}"
     began, failed, total, skipped = time.monotonic(), [], 0, 0
-    with elsewhere() as more, concurrent.futures.ThreadPoolExecutor(args.j) as pool:
-        # Those with more tests go first, so that no long one is left alone at the end.
-        for work in concurrent.futures.as_completed([pool.submit(run, name, more) for name in sorted(wanted, key=wanted.get, reverse=True)]):
-            name, well, ran, missed, took, said = work.result()
+
+    def every(more):
+        with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
+            # Those with more tests go first, so that no long one is left alone at the end.
+            together = sorted((n for n in wanted if n not in ALONE), key=wanted.get, reverse=True)
+            for work in concurrent.futures.as_completed([pool.submit(run, name, more) for name in together]):
+                yield work.result()
+        for name in wanted:
+            if name in ALONE:
+                yield run(name, more)
+    with elsewhere() as more:
+        for name, well, ran, missed, took, said in every(more):
             total, skipped = total + ran, skipped + missed
             if well and ran == wanted[name]:
                 print(f"ok    {took:5.1f} s  {ran:3} {name}", flush=True)
