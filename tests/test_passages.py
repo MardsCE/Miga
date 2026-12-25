@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from miga import passages as p
@@ -17,6 +18,12 @@ class Split(unittest.TestCase):
     def test_without_sentences_it_breaks_between_words(self):
         self.assertTrue(all(q.text.split()[-1] == "perceptron" for q in p.split("perceptron " * 300)))
         self.assertEqual("".join(q.body for q in p.split("x" * 1000)), "x" * 1000 + "\n")
+
+    def test_a_page_made_to_be_slow_is_not(self):
+        t = time.process_time()
+        self.assertEqual([q.body for q in p.split("| a  |b |\n|" + " " * 50_000 + "x\n|--|:-: |  ")], ["|a|b|\n|x\n"])
+        self.assertFalse([q for q in p.split("# " + "word " * 40_000 + "\n" + LONG) if q.heading])
+        self.assertLess(time.process_time() - t, 2)
 
     def test_a_heading_that_repeats_the_title_is_left_out(self):
         self.assertEqual([q.text for q in p.split("# Perceptron\nA machine.\n## History\nMade in 1957.", "Perceptron")],
