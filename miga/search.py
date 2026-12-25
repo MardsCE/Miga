@@ -319,15 +319,19 @@ class Search:
         return together, best, {**bad, **down, **{n: LATE for n in used if n not in got}}
 
     def _run(self, q, names, extra, key):
-        failed, pending = {}, names
+        failed, pending, asked, began = {}, names, set(), self.scheduler.clock()
         plain = not ('"' in q or related.OPERATORS.search(q) or related.UNSPACED.search(q) or extra.keys() & {"pageno", "time_range"})
         d = {"query": q, "results": [], "closest": 0.0}
         # If the engines whose turn it was fail, or find nothing to do with the query, a second round asks the rest, and again those that
-        # only took too long: one slow answer says little.
-        for _ in range(2):
+        # only took too long: one slow answer says little. One that hangs may be free before the one that works, and use up the second round too. So
+        # with nothing to show there is a third, for those that nobody has asked, if they are free before the time that a first round may wait.
+        for turn in range(3):
+            patience = SECOND_WAIT_S if d["results"] else MAX_WAIT_S
+            if turn == 2:
+                pending, patience = [n for n in pending if n not in asked and not d["results"]], began + MAX_WAIT_S - self.scheduler.clock()
             if not pending:
                 break
-            used, wait = self.scheduler.take(pending, SECOND_WAIT_S if d["results"] else MAX_WAIT_S)
+            used, wait = self.scheduler.take(pending, patience)
             if not used:
                 failed.update({n: self.scheduler.engines[n].error or "resting" for n in pending if n not in failed})
                 break
@@ -339,6 +343,7 @@ class Search:
                 found["results"] = [r for r in found["results"] if set(r.get("engines", [])) - odd or not r.get("engines")]
             if not d["results"] or closest > d["closest"]:
                 d = {"query": q, **found, "closest": round(closest, 2)}
+            asked.update(used)
             for n in used:
                 failed.pop(n, None)
             failed.update(bad)
