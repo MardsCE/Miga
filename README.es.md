@@ -171,10 +171,9 @@ Quizá te convenga más otra cosa: [docs/landscape.md](docs/landscape.md).
 | `trafilatura`, `lxml` | sacar el texto limpio de una página | Apache-2.0, BSD |
 | `pypdf` | leer PDF | BSD |
 | `httpx`, `httpcore` | descargar por HTTP/2 y comprobar a qué dirección se conecta | BSD |
-| `mcp`, `pydantic` | servidor MCP | MIT |
 | `starlette`, `uvicorn` | servidor HTTP | BSD |
 
-Nueve directas, 47 paquetes en total y 22 más para SearXNG, fijados en `uv.lock`. La caché, el ritmo por buscador y la selección de fragmentos (BM25) son código propio.
+Siete directas, 29 paquetes en total y 26 más para SearXNG, fijados en `uv.lock`. La caché, el ritmo por buscador y la selección de fragmentos (BM25) son código propio.
 Los plugins no instalan nada.
 </details>
 

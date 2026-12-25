@@ -2,7 +2,7 @@ FROM python:3.14-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-install-project --no-cache --compile-bytecode
+RUN uv sync --locked --no-dev --no-install-project --no-cache --compile-bytecode
 
 FROM python:3.14-slim
 WORKDIR /app

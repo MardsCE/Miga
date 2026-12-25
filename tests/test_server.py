@@ -6,12 +6,16 @@ import unittest
 from unittest import mock
 
 import httpx
-from mcp import Client
 
 from miga.reader import Reader
 from miga.search import Cache, Scheduler, Search
 from miga.server import Server, Service, listen, show_page, show_results
 from tests.test_reader import PAGE, reply
+
+try:
+    from mcp import Client      # the official one
+except ImportError:             # in the image, which goes without what only the tests use
+    Client = None
 
 
 def fine(q, engines, extra):
@@ -96,6 +100,7 @@ class HTTP(Base):
         self.assertIn("What parses pages could read files.", (await self.http.get("/")).text)
 
 
+@unittest.skipUnless(Client, "the official library is not here")
 class MCP(Base):
     async def test_tools(self):
         await self.start(fine)
@@ -150,6 +155,8 @@ class MCP(Base):
             r = await c.call_tool("web_search", {"query": "x"})
             self.assertIn("None of the pages could be read", r.content[0].text)
 
+
+class Shown(unittest.TestCase):
     def test_a_snippet_is_shown_unless_the_passages_already_say_it(self):
         text = show_results({"note": "Careful.", "results": [
             {"url": "https://x.test/1", "title": "One", "content": "said twice", "passages": ["said twice, and more", "the end"], "repeated": True, "note": "a part"},

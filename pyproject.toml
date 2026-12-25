@@ -8,9 +8,7 @@ dependencies = [
   "httpx[http2]==0.29.0",
   "httpcore==1.0.9",
   "lxml==6.2.1",
-  "mcp==2.4.0",
-  "pydantic==2.14.4",
-  "pypdf==7.4.2",
+  "pypdf[crypto]==7.4.2",
   "starlette==1.11.2",
   "trafilatura==2.4.0",
   "uvicorn==0.58.0",
@@ -37,6 +35,9 @@ searxng = [
   "whitenoise==6.12.0",
   "typing-extensions==4.16.0",
 ]
+
+[dependency-groups]
+dev = ["mcp==2.4.0"]        # its client, which the tests use to talk to miga/protocol.py
 
 [project.scripts]
 miga = "miga.__main__:main"
