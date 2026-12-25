@@ -97,6 +97,14 @@ def _returner():
 _return = _returner()
 
 
+def one_heap():
+    """Linux: its C library gives every thread a heap of its own, up to 8 for each processor. A page leaves holes in the heap of whichever thread it
+    went through, and those are never given back: after 45 searches they were 17 MB. It has to go before there are threads."""
+    if sys.platform == "linux":
+        with contextlib.suppress(OSError, AttributeError):      # another C library
+            ctypes.CDLL("libc.so.6").mallopt(-8, 1)         # M_ARENA_MAX
+
+
 def give_back():
     """Returns to the system the memory that is no longer used. Without this, a large page is paid for until the process ends."""
     _return()

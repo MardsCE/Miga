@@ -24,7 +24,9 @@ def serve(watched=False):
     home.load()
     home.private(home.DATA)
     with contextlib.nullcontext() if watched else background.the_only_one():
+        from .process import one_heap
         from .searxng import SearXNG
+        one_heap()              # before `wake`, which opens a thread
         searxng = SearXNG()
         searxng.wake()          # it opens while the rest of Miga loads. If it could not, `main` tries once more and says why
         from .server import main

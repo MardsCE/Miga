@@ -316,6 +316,19 @@ class Weight(unittest.TestCase):
         code = "import sys, miga.server; print([m for m in ('lxml', 'trafilatura', 'pypdf') if m in sys.modules])"
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], text=True).strip(), "[]")
 
+    @unittest.skipUnless(sys.platform == "linux" and platform.libc_ver()[0] == "glibc", "the only one that gives each thread its own")
+    def test_the_threads_share_one_heap(self):
+        code = """if 1:
+            import ctypes, sys, threading
+            from miga.process import one_heap
+            if sys.argv[1:]: one_heap()
+            c, all_in = ctypes.CDLL(None), threading.Barrier(8)
+            threads = [threading.Thread(target=lambda: (all_in.wait(), c.malloc(100), all_in.wait())) for _ in range(8)]
+            [t.start() for t in threads]; [t.join() for t in threads]; c.malloc_stats()"""
+        heaps = [subprocess.run([sys.executable, "-c", code, *how], capture_output=True, text=True).stderr.count("Arena ") for how in ([], ["one"])]
+        self.assertGreater(heaps[0], 1)
+        self.assertEqual(heaps[1], 1)
+
     def test_the_processes_load_only_what_they_need(self):
         # Where nothing is shared, each one pays for it: the tools of the service, and pypdf when no PDF has come.
         code = "import sys, miga.extract; print([m for m in ('asyncio', 'httpx', 'miga.workers', 'pypdf', 'sqlite3') if m in sys.modules])"

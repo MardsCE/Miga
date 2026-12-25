@@ -34,6 +34,7 @@ from uvicorn.protocols.http.auto import AutoHTTPProtocol
 from uvicorn.server import HANDLED_SIGNALS, ServerState
 
 from . import firecrawl
+from .process import one_heap
 from .reader import Failure, NotAllowed, Reader, caveats, in_content
 from .search import CACHE_HOURS, BadRequest, Cache, Scheduler, Search, loaded_engines, outage, query_searxng, selected_engines, warnings
 from .searxng import SearXNG, Unavailable
@@ -335,6 +336,7 @@ class Server(uvicorn.Server):
 
 def main(searxng=None):
     """`searxng`: one that may be opening already."""
+    one_heap()          # here too: in a container, this is where it starts
     pace, searxng = selected_engines(), searxng or SearXNG()
     try:
         missing = set(pace) - loaded_engines(searxng)

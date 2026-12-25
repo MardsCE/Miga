@@ -266,10 +266,10 @@ class Running(Base):
     def test_it_opens_while_the_service_loads(self):
         order = mock.Mock()
         with mock.patch.object(x, "SearXNG", order.SearXNG), mock.patch("miga.server.main", order.main), \
-                mock.patch.object(home, "load"), mock.patch.object(home, "DATA", self.home / "data"), mock.patch.dict(os.environ):
+                mock.patch("miga.process.one_heap", order.one_heap), mock.patch.object(home, "load"), mock.patch.object(home, "DATA", self.home / "data"), mock.patch.dict(os.environ):
             os.environ.pop("SEARXNG_URL", None)
             __main__.serve(watched=True)
-        self.assertEqual(order.mock_calls, [mock.call.SearXNG(), mock.call.SearXNG().wake(), mock.call.main(order.SearXNG.return_value)])
+        self.assertEqual(order.mock_calls, [mock.call.one_heap(), mock.call.SearXNG(), mock.call.SearXNG().wake(), mock.call.main(order.SearXNG.return_value)])
 
     def test_if_it_dies_the_same_search_opens_another(self):
         s = self.make()
