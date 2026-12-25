@@ -130,6 +130,7 @@ class Dropped(unittest.TestCase):
 class Cut(Base):
     """Only the first 3 MB of a page are read. What comes after is often just code."""
     STORY = "".join(f"<p>Entry {i}. {TALK}</p>" for i in range(12))
+    LONG = f"<p>{TALK * (3_500_000 // len(TALK))}</p>"        # in one piece: the same in 24,000 took a slow Mac longer than a page has
     MORE = "<script>" + "window.q=[1,2,3];" * 200_000 + "</script>"
 
     async def cut(self, body):
@@ -143,7 +144,7 @@ class Cut(Base):
             self.assertFalse(await self.cut(body), body[:20])
 
     async def test_a_warning_when_it_had_not_or_nobody_knows(self):
-        for body in (f"<main><article>{self.STORY}</article>{self.MORE}<p>The end.</p></main>", f"<main>{self.STORY * 2000}</main>", f"<div>{self.STORY}</div>{self.MORE}",
+        for body in (f"<main><article>{self.STORY}</article>{self.MORE}<p>The end.</p></main>", f"<main>{self.STORY}{self.LONG}</main>", f"<div>{self.STORY}</div>{self.MORE}",
                      f"<div><article>{self.STORY}</article><article>{self.STORY}</article>{self.MORE}</div>", f"<main>{self.STORY}{self.MORE}</main>"):
             self.assertTrue(await self.cut(body), body[:20])
 

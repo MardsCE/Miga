@@ -66,7 +66,8 @@ def run(name, more):
 def main():
     parser = argparse.ArgumentParser(prog="python -m tests", description=__doc__.split("\n")[0])
     parser.add_argument("names", nargs="*", help="modules, classes or tests; all of them if there is none")
-    parser.add_argument("-j", type=int, default=max(2, min(16, os.process_cpu_count() or 2)), help="how many classes at once (%(default)s here)")
+    # Half as many as processors: most classes open several processes of their own, and what Miga gives a page is measured in seconds.
+    parser.add_argument("-j", type=int, default=max(2, min(16, (os.process_cpu_count() or 2) // 2)), help="how many classes at once (%(default)s here)")
     args = parser.parse_args()
     sys.path.insert(0, str(ROOT))
     loader = unittest.TestLoader()
