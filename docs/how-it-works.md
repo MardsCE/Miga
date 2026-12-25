@@ -5,7 +5,12 @@ SearXNG sends every query to every engine and does not cache results, which gets
 This service sits in front of it and adds:
 
 - **A pace per engine** (`PACE`): Yandex every 1 s, Yahoo every 2 s, DuckDuckGo every 15 s, Brave every 45 s. Each query
-  goes to the engines that are free. If only one is, it waits up to 1.5 s for a second; if none is, up to 20 s.
+  goes to the engines that are free. If only Yandex is, which alone finds much less, it waits up to 1.5 s for a second; if none is, up to 20 s.
+- **Searches sent together share the engines.** Agents often send several at once. The first used to take every engine, and the others waited for their next
+  turn. Now each takes one, and what is left 0.03 s later is for whoever wants company. Yahoo or DuckDuckGo alone find as much as with Yandex: 17 answers of 20
+  against 17, and 36 of 40 against 35. In 60 recorded searches sent two at a time, both are back in 0.9 s instead of 1.8, with no fewer answers and with
+  fewer requests. A search on its own asks all that are free, as before; when only Yahoo or DuckDuckGo is, it no longer waits for a second one, unless that one
+  takes more than 1.5 s or brings fewer than 5 results. Each engine keeps its pace, and one that refuses is left alone at once, also by the searches that were waiting for their turn with it.
 - **Rest after a failure, depending on the failure** (`COOLDOWN`), doubling each time it happens again:
 
   | failure | first rest | longest |

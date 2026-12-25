@@ -23,6 +23,11 @@ CACHE_HOURS = float(os.environ.get("CACHE_HOURS", 24))
 # results but block early, so they only take part now and then.
 PACE = {"yahoo": 2.0, "yandex": 1.0, "duckduckgo": 15.0, "brave": 45.0}
 GRACE_S = 1.5       # with only one free, wait this long for another: on 40 searches Yandex alone brought 26 answers, and with DuckDuckGo 35
+# Those that alone find what they would find with another. In 40 searches DuckDuckGo brought 36 answers, and 35 with Yandex; in 20, Yahoo 17, and 17 with Yandex.
+ENOUGH = {"yahoo", "duckduckgo"}
+# An agent often sends several searches at once. When each had this long to come, the first takes one engine and not all, and the others need not wait
+# for their next turn. Of 8 sent together, the last one arrives 23 ms after the first (median).
+SHARE_S = 0.03
 MAX_WAIT_S = 20.0   # with nothing to show, a late answer beats none
 SECOND_WAIT_S = 6.0  # with something to show already
 
@@ -59,6 +64,7 @@ class Engine:
     def __init__(self, name, pace):
         self.name, self.pace = name, pace
         self.free_at = 0.0         # monotonic time from which it can be used again
+        self.rests = 0.0           # until when, whoever has reserved it
         self.cooling = False
         self.failures = 0          # in a row
         self.odd = 0               # answers in a row with nothing about the query, when another engine did find it
@@ -78,28 +84,51 @@ class Scheduler:
         for e in self.engines.values():     # a restart must not forget that an engine is blocking us
             if store and (s := store.get(e.name)) and s["until"] > time.time():
                 e.failures, e.error, e.cooling, e.slowdown = s["failures"], s["error"], True, s.get("slowdown", 1.0)
-                e.free_at = clock() + s["until"] - time.time()
+                e.free_at = e.rests = clock() + s["until"] - time.time()
 
     def take(self, names, patience=MAX_WAIT_S):
-        """(reserved engines, seconds to wait before using them). Empty when none is free within `patience`."""
+        """(the engine that is free first, seconds until its turn), and it is reserved. (None, seconds) when nobody is free within `patience`."""
         with self.lock:
             now = self.clock()
-            engines = [self.engines[n] for n in names]
-            ready = [e for e in engines if e.free_at <= now + GRACE_S]
-            if not ready:
-                first = min(engines, key=lambda e: e.free_at)
-                if first.free_at - now > patience:
-                    return [], first.free_at - now
-                ready = [first]
-            # Two are enough to go ahead. One that has just answered something else does not count: it may be about to be taken for blocked.
-            turns = sorted(e.free_at for e in ready if not e.odd) or sorted(e.free_at for e in ready)
-            wait = max(0.0, turns[:2][-1] - now)
-            ready = [e for e in ready if e.free_at <= now + wait]
-            for e in ready:
-                e.free_at = now + wait + e.pace * e.slowdown
-                e.cooling = False
-                e.requests += 1
-            return [e.name for e in ready], wait
+            # Of those that are free at once, first one that can do it alone. One that has just failed, or answered something else, cannot.
+            e = min((self.engines[n] for n in names), key=lambda e: (max(e.free_at, now), not self._sound(e), e.name not in ENOUGH))
+            wait = max(0.0, e.free_at - now)
+            return (None, wait) if wait > patience else (self._reserve(e, now + wait), wait)
+
+    def company(self, name, names, grace=GRACE_S):
+        """{engine: seconds until its turn}, to ask them besides `name`: all that are free. If none is, and `name` is not enough alone, the next ones up
+        to the first that can be counted on, within `grace`. Each is reserved for its own turn."""
+        with self.lock:
+            now, one = self.clock(), self.engines[name]
+            others = sorted((self.engines[n] for n in names if n != name), key=lambda e: e.free_at)
+            until = now
+            if name not in ENOUGH or not self._sound(one):
+                until = next((max(now, e.free_at) for e in others if not e.odd and e.free_at <= now + grace), now)
+            turns = {e.name: max(0.0, e.free_at - now) for e in others if e.free_at <= until}
+            for n, wait in turns.items():
+                self._reserve(self.engines[n], now + wait)
+            return turns
+
+    def resting(self, name):
+        with self.lock:
+            return self.engines[name].rests > self.clock()
+
+    def refused(self, name, why):
+        """As soon as it is known; `record` counts it when the others have answered."""
+        with self.lock:
+            e = self.engines[name]
+            e.rests = max(e.rests, self.clock() + (60 if why.startswith("Suspended") else COOLDOWN[failure_kind(why)][0]))
+            e.free_at = max(e.free_at, e.rests)
+
+    @staticmethod
+    def _sound(e):
+        return not e.odd and not e.failures
+
+    @staticmethod
+    def _reserve(e, at):
+        e.free_at, e.cooling = at + e.pace * e.slowdown, False
+        e.requests += 1
+        return e.name
 
     def record(self, used, results, failed, query, plain=True, others=0.0):
         """The engines that failed, with the reason: those SearXNG reports, and those that keep answering something else.
@@ -134,7 +163,8 @@ class Scheduler:
                         e.slowdown = min(e.slowdown * 2, MAX_SLOWDOWN)
                     first, longest = COOLDOWN[kind]
                     rest = min(first * 2 ** (n - 1), longest)
-                    e.free_at = max(e.free_at, now + rest)
+                    e.rests = max(e.rests, now + rest)
+                    e.free_at = max(e.free_at, e.rests)
                     if self.store:
                         self.store.put(name, {"failures": e.failures, "error": e.error, "until": time.time() + rest,
                                               "slowdown": e.slowdown})
@@ -278,48 +308,73 @@ class Search:
                 if not turn[1]:
                     del self.in_flight[key]
 
-    def _ask(self, q, used, extra, plain):
-        """Each engine on its own, all at once: (what they found together, the ones that failed and why). When one has found what was asked,
-        the others get LATE_S more. An answer that comes after that only tells how its engine is doing."""
-        answers, lock, best = queue.SimpleQueue(), threading.Lock(), None
+    def _ask(self, q, first, names, grace, extra, plain):
+        """Each engine on its own, `first` now and its company when their turn comes: (those asked, what they found together, the ones that failed and why).
+        When one has found what was asked, the others get LATE_S more. An answer that comes after that only tells how its engine is doing."""
+        answers, lock, best, used = queue.SimpleQueue(), threading.Lock(), None, [first]
 
         def ask(name):
+            began = time.monotonic()
             try:
                 found = self.query(q, [name], extra)
             except Exception as e:      # SearXNG itself is down: not the engine's fault. Whatever it was, somebody is waiting for an answer
                 found = {"results": [], "down": f"searxng: {e!r}"[:120]}
+            for n, why in failures(found).items():
+                self.scheduler.refused(n, why)
             with lock:
                 if best is None:
-                    return answers.put((name, found))
+                    return answers.put((name, found, time.monotonic() - began))
             if "down" not in found:
                 self.scheduler.record([name], found["results"], failures(found), q, plain, best)
 
         def failures(*found):
             return {n: why for f in found for n, why in f.get("unresponsive_engines", []) if n in used}
 
-        for name in used:
-            self.pools[name].submit(ask, name)
-        got, end = {}, None
+        def call(grace):
+            """Company for `first`, each when its turn comes."""
+            slept = 0.0
+            for name, turn in self.scheduler.company(first, names, grace).items():
+                if turn > slept:
+                    self.sleep(turn - slept)
+                    slept = turn
+                if not self.scheduler.resting(name):
+                    used.append(name)
+                    self.pools[name].submit(ask, name)
+
+        self.pools[first].submit(ask, first)
+        if len(names) > 1:
+            self.sleep(SHARE_S)
+            call(grace)
+        got, end, last, alone = {}, None, time.monotonic(), len(used) == 1 < len(names)
         while len(got) < len(used):
             try:
-                name, found = answers.get(timeout=None if end is None else max(0, end - time.monotonic()))
+                name, found, took = answers.get(timeout=GRACE_S if alone else None if end is None else max(0, end - time.monotonic()))
             except queue.Empty:
-                break
+                if not alone:
+                    break
+                alone = False       # it takes too long: whoever is free now
+                call(0)
+                last = time.monotonic()
+                continue
             got[name] = found
+            if alone and len(found["results"]) < FEW:
+                call(0)
+                last = time.monotonic()
+            alone = False
             if end is None and len(found["results"]) >= FEW and related.closest(q, found["results"]) >= related.FOUND:
-                end = time.monotonic() + LATE_S
+                end = max(time.monotonic(), last + took) + LATE_S       # the one that was asked last has as long as if all had been asked with it
         with lock:
             while not answers.empty():
-                got.update([answers.get()])
+                got.update([answers.get()[:2]])
             down = {n: f["down"] for n, f in got.items() if "down" in f}
-            heard = [n for n in used if n in got and n not in down]
+            heard = [n for n in names if n in got and n not in down]
             together = merge([got[n] for n in heard])
             best = related.closest(q, together["results"])
         bad = self.scheduler.record(heard, together["results"], failures(*(got[n] for n in heard)), q, plain)
-        return together, best, {**bad, **down, **{n: LATE for n in used if n not in got}}
+        return used, together, best, {**bad, **down, **{n: LATE for n in names if n in used and n not in got}}
 
     def _run(self, q, names, extra, key):
-        failed, pending, asked, began = {}, names, set(), self.scheduler.clock()
+        failed, pending, asked, began, lone = {}, names, set(), self.scheduler.clock(), []
         plain = not ('"' in q or related.OPERATORS.search(q) or related.UNSPACED.search(q) or extra.keys() & {"pageno", "time_range"})
         d = {"query": q, "results": [], "closest": 0.0}
         # If the engines whose turn it was fail, or find nothing to do with the query, a second round asks the rest, and again those that
@@ -331,13 +386,23 @@ class Search:
                 pending, patience = [n for n in pending if n not in asked and not d["results"]], began + MAX_WAIT_S - self.scheduler.clock()
             if not pending:
                 break
-            used, wait = self.scheduler.take(pending, patience)
-            if not used:
+            waited = 0.0
+            while True:
+                first, wait = self.scheduler.take(pending, patience - waited)
+                if not first or wait <= 0:
+                    break
+                self.sleep(wait)
+                waited += wait
+                if not self.scheduler.resting(first):       # it may have failed meanwhile
+                    break
+            if not first:
                 failed.update({n: self.scheduler.engines[n].error or "resting" for n in pending if n not in failed})
                 break
-            if wait > 0:
-                self.sleep(wait)
-            found, closest, bad = self._ask(q, used, extra, plain)
+            used, found, closest, bad = self._ask(q, first, pending, GRACE_S - waited, extra, plain)
+            if closest >= related.FOUND:        # one that answered something else when nobody was there to tell, unless it has been asked again since
+                if alone := [n for n, requests in lone if self.scheduler.engines[n].requests == requests]:
+                    bad |= self.scheduler.record(alone, [], {}, q, plain, closest)
+            lone = [(n, self.scheduler.engines[n].requests) for n in used] if len(used) == 1 and not bad and closest < related.ASK_OTHERS else []
             if closest >= related.FOUND:        # what only an engine that answered something else brings would come first
                 odd = {n for n in used if self.scheduler.engines[n].odd}
                 found["results"] = [r for r in found["results"] if set(r.get("engines", [])) - odd or not r.get("engines")]

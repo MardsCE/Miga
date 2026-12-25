@@ -29,6 +29,11 @@ def fine(engines):
 
 
 class SearchTest(unittest.TestCase):
+    def setUp(self):
+        still = mock.patch.object(s, "SHARE_S", 0)
+        still.start()
+        self.addCleanup(still.stop)
+
     def make(self, answer, pace=None, store=None):
         self.clock, self.calls = Clock(), []
         def query(q, engines, extra):
@@ -58,7 +63,19 @@ class SearchTest(unittest.TestCase):
         x = self.make(fine)
         self.scheduler.engines["b"].free_at = self.clock.t + 1
         x.search({"q": "x"})
-        self.assertEqual(self.asked(), ["ab"])
+        self.assertEqual((self.asked(), self.clock.t), (["a", "b"], 1001))
+        self.assertEqual(self.scheduler.engines["a"].free_at, 1001)         # it was not held until "b" came: whoever comes next finds it free
+
+    def test_the_last_one_to_be_asked_has_as_long_as_the_others(self):
+        x = self.timed({"a": .1, "b": .5}, {"a": self.many("a"), "b": self.many("b")})
+        x.sleep = time.sleep
+        self.scheduler.engines["b"].free_at = self.clock.t + .3
+        with mock.patch.object(s, "LATE_S", .1):         # "a" answers long before "b" is asked, and that must not leave "b" out
+            self.assertEqual(x.search({"q": "rosenblatt award"})["unresponsive_engines"], [["b", s.LATE]])
+        self.clock.t += 9
+        self.scheduler.engines["b"].free_at = self.clock.t + .3
+        with mock.patch.object(s, "LATE_S", .8):
+            self.assertEqual({e for r in x.search({"q": "award rosenblatt"})["results"] for e in r["engines"]}, {"a", "b"})
 
     def test_with_two_engines_free_nobody_waits_for_a_third(self):
         x = self.make(fine, {"a": 1, "b": 1, "c": 15})
@@ -76,6 +93,67 @@ class SearchTest(unittest.TestCase):
         self.scheduler.engines["c"].free_at = self.clock.t + 1
         x.search({"q": "z"})
         self.assertEqual((self.asked()[2:], self.clock.t), (["abc"], 1011))
+
+    def together(self, n, pace, answer=None):
+        x = self.make(answer or (lambda e: (time.sleep(.2), self.many(e[0]))[1]), pace)
+        x.sleep = time.sleep
+        threads = [threading.Thread(target=x.search, args=({"q": f"rosenblatt award {i}"},)) for i in range(n)]
+        with mock.patch.object(s, "SHARE_S", .1):
+            [t.start() for t in threads]; [t.join() for t in threads]
+        return sorted(n for _, n in self.calls)
+
+    def test_searches_sent_together_share_the_engines(self):
+        four = {"yahoo": 60, "yandex": 60, "duckduckgo": 60, "brave": 60}
+        self.assertEqual(self.together(1, four), sorted(four))      # alone, it asks them all
+        self.assertEqual(self.together(4, four), sorted(four))      # before, the first took them all and the others had to wait
+        self.assertEqual(self.together(2, {"yahoo": 2, "yandex": 1}), ["yahoo", "yandex"])
+
+    def test_who_is_asked_first(self):
+        sch = s.Scheduler({"yandex": 1, "duckduckgo": 1, "yahoo": 1}, Clock())
+        sch.engines["duckduckgo"].failures = 1          # it may still be blocking us
+        self.assertEqual([sch.take(list(sch.engines))[0] for _ in range(3)], ["yahoo", "yandex", "duckduckgo"])
+
+    def test_one_that_is_enough_alone_does_not_wait_for_company(self):
+        for first, asked in (("yahoo", ["yahoo"]), ("c", ["b", "c"])):
+            x = self.make(lambda e: self.many(e[0]), {first: 5, "b": 5})
+            self.scheduler.engines["b"].free_at = self.clock.t + 1
+            x.search({"q": "rosenblatt award"})
+            self.assertEqual(sorted(n for _, n in self.calls), asked)
+
+    def test_one_that_is_alone_and_hangs_gets_company(self):
+        x = self.timed({"yahoo": 9, "b": .1}, {"yahoo": self.many("yahoo"), "b": self.many("b")})
+        x.sleep = time.sleep
+        self.scheduler.engines["b"].free_at = self.clock.t + 1       # so "yahoo" goes alone
+        t = time.monotonic()
+        with mock.patch.object(s, "GRACE_S", .2), mock.patch.object(s, "LATE_S", .1), mock.patch.object(self.scheduler, "clock", lambda: self.clock.t + 2 * (time.monotonic() - t > .1)):
+            d = x.search({"q": "rosenblatt award"})
+        self.assertEqual({e for r in d["results"] for e in r["engines"]}, {"b"})
+        self.assertLess(time.monotonic() - t, 3)
+
+    def test_one_that_is_alone_and_finds_little_gets_company(self):
+        x = self.make(lambda e: self.many(e[0], 1 if e == ["yahoo"] else 6), {"yahoo": 5, "b": 5})
+        self.scheduler.engines["b"].free_at = self.clock.t + .5
+        query, x.query = x.query, lambda *a: (setattr(self.clock, "t", self.clock.t + .7), query(*a))[1]
+        self.assertEqual({e for r in x.search({"q": "rosenblatt award"})["results"] for e in r["engines"]}, {"yahoo", "b"})
+
+    def test_who_waits_for_an_engine_that_begins_to_rest_does_not_ask_it(self):
+        x = self.make(lambda e: self.many(e[0]), {"a": 5, "b": 5})
+        a, b = (self.scheduler.engines[n] for n in "ab")
+        a.free_at, b.free_at = self.clock.t + 1, self.clock.t + 9
+        sleep, x.sleep = x.sleep, lambda seconds: (sleep(seconds), self.scheduler.refused("a", "CAPTCHA") if not a.rests else None)
+        x.search({"q": "rosenblatt award"})
+        self.assertEqual([n for _, n in self.calls], ["b"])
+        self.assertGreaterEqual(a.free_at, self.clock.t + 100)
+
+    def test_a_decoy_is_noticed_even_if_the_engine_was_alone(self):
+        x = self.make(self.decoys("yahoo"), {"yahoo": 5, "b": 5})
+        for i, cooling in enumerate((False, True)):
+            self.clock.t += 100
+            self.scheduler.engines["b"].free_at = self.clock.t + 2
+            self.scheduler.engines["yahoo"].odd = i         # one like this is not asked alone if it can be avoided; here it cannot
+            d = x.search({"q": f"rosenblatt award {i}"})
+            self.assertEqual([r["title"] for r in d["results"]], ["rosenblatt award"])
+            self.assertEqual((self.scheduler.engines["yahoo"].odd, self.scheduler.engines["yahoo"].cooling), (i + 1, cooling))
 
     def test_cache_skips_empty_answers(self):
         x = self.make(fine)
@@ -116,9 +194,13 @@ class SearchTest(unittest.TestCase):
                 self.assertEqual(b.free_at, self.clock.t + longest)
                 self.assertTrue(x.health()["ok"])      # "a" still serves
 
+    def everyone(self, scheduler):
+        first, _ = scheduler.take(["a", "b"])
+        return [first, *scheduler.company(first, ["a", "b"])]
+
     def let_fail(self, scheduler, clock, times, everyone=False):
         for _ in range(times):
-            used, _ = scheduler.take(["a", "b"])
+            used = self.everyone(scheduler)
             scheduler.record(used, [] if everyone else [{"url": "u", "engines": ["a"]}],
                              {n: "timeout" for n in used if everyone or n == "b"}, "q")
             clock[0] += 4000
@@ -144,7 +226,7 @@ class SearchTest(unittest.TestCase):
 
     def test_searches_already_on_their_way_do_not_count_twice(self):
         sch = s.Scheduler({"a": 1, "b": 1}, clock=lambda: 0.0)
-        sch.take(["a", "b"])
+        self.everyone(sch)
         for _ in range(3):
             sch.record(["a", "b"], [{"url": "u", "engines": ["a"]}], {"b": "CAPTCHA"}, "q")
         self.assertEqual(sch.engines["b"].failures, 1)
