@@ -1,5 +1,7 @@
 """Searching, with fake engines: no network."""
+import contextlib
 import http.client
+import io
 import json
 import os
 import subprocess
@@ -93,13 +95,61 @@ class SearchTest(unittest.TestCase):
         for i in range(6):
             c.purge_at = 0
             c.put(str(i), i, ttl=100 + i)
+            c.writer.submit(int).result()       # once it is written
         self.assertEqual([c.get(str(i)) for i in range(6)], [None, None, None, 3, 4, 5])
 
     def test_a_busy_disk_does_not_hold_up_a_search(self):
         with tempfile.TemporaryDirectory() as folder:
             c = s.Cache(os.path.join(folder, "cache.db"), "t", 60)
-            self.assertEqual([c.db.execute(f"PRAGMA {p}").fetchone()[0] for p in ("journal_mode", "synchronous")], ["wal", 1])       # 1: only waits now and then
+            self.assertEqual([c.writes.execute(f"PRAGMA {p}").fetchone()[0] for p in ("journal_mode", "synchronous")], ["wal", 1])       # 1: only waits now and then
+            c.put("before", 0)
+            c.writer.submit(int).result()
+            free = threading.Event()
+            c.writer.submit(free.wait, 10)      # and this is now
+            x, t = {"a": [1]}, time.monotonic()
+            c.put("x", {"a": [0]})
+            c.put("x", x)
+            x["a"].append(2)                    # as a search does, with the passages
+            c.put("gone", 1, ttl=-1)
+            self.assertEqual([c.get(k) for k in ("before", "x", "gone")], [0, {"a": [1]}, None])
+            self.assertLess(time.monotonic() - t, 5)
+            free.set()
             c.close()
+            self.assertEqual(c.new, {})
+            c = s.Cache(os.path.join(folder, "cache.db"), "t", 60)
+            self.assertEqual([c.get(k) for k in ("before", "x", "gone")], [0, {"a": [1]}, None])
+            c.close()
+
+    def test_what_waits_for_the_disk_goes_by_length_and_has_a_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pages, rests = (s.Cache(os.path.join(folder, "cache.db"), t, 60) for t in ("pages", "rests"))
+            free, wrote = threading.Event(), []
+            pages.writer.submit(free.wait, 10)
+            with mock.patch.object(s.Cache, "_write", lambda c, row: wrote.append(row[0])), mock.patch.object(s, "MOST_WAITING", 4):
+                for i in range(4):
+                    pages.put(f"page {i}", "x" * (1000 + i))
+                rests.put("brave", "rests")         # there is no room, and the longest one is let go
+                self.assertIsNone(pages.get("page 3"))
+                free.set()
+                pages.writer.submit(int).result()
+            self.assertEqual(wrote, ["brave", "page 0", "page 1", "page 2"])
+            stuck = threading.Event()
+            pages.writer.submit(stuck.wait, 10)
+            pages.put("page", "x")
+            t = time.monotonic()
+            with mock.patch.object(s, "CLOSE_S", .1):       # whoever stops Miga does not wait for ever
+                pages.close()
+            self.assertLess(time.monotonic() - t, 5)
+            stuck.set()
+            rests.close()
+
+    def test_a_cache_that_cannot_be_written_is_no_reason_to_fail(self):
+        c = self.cache("t", 60)
+        c.db.execute("DROP TABLE t")
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            c.put("x", 1)
+            c.writer.submit(int).result()
+        self.assertEqual((c.new, said.getvalue()), ({}, "Not kept in the cache: no such table: t\n"))
 
     def test_cooldown_depends_on_the_failure_and_grows(self):
         for reason, first, second, longest in (("CAPTCHA", 180, 360, 3600), ("HTTP error", 60, 120, 3600), ("timeout", 3, 6, 3600)):

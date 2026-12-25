@@ -25,6 +25,9 @@ This service sits in front of it and adds:
   in a row while another engine does find what was asked, it counts as a block: the engine rests and what it brought is left out. In 121 searches
   recorded while Yahoo worked, it never happened once.
 - **A cache** (SQLite, 24 h; `MIGA_CACHE_HOURS`). Empty answers are not stored. Identical queries at the same moment go out once.
+  It is written in the background: every 4 MB it has to be sure that they are on the disk, and when other programs kept it busy that took up to 21 s, in which
+  that search waited, and often the whole service with it. The shortest goes first, so that an engine rests is written down before the pages. If the disk does not
+  keep up, some pages are not kept, and stopping Miga waits 3 s at most for each of its three tables, plus what is being written.
 - **503 with the reason when the engines failed.** "They blocked us" is not "there is nothing about this"; the latter is
   still a 200 with no results.
 - **400 for an engine that does not exist.** SearXNG silently queries all of them instead.
