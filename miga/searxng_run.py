@@ -78,6 +78,9 @@ def main(folder):
     logging.getLogger("searx.botdetection").setLevel(logging.CRITICAL)      # not in use, and it complains that nobody configured it
     logging.getLogger("werkzeug").setLevel(logging.ERROR)                   # it would write down every search
     sys.path.insert(0, folder)
+    import yaml
+    # Its settings are 3,500 lines of YAML, and reading them was a quarter of the time it takes to open. The same library has a reader in C, nine times faster.
+    yaml.SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     from searx.webapp import app
     from werkzeug.serving import make_server        # the one SearXNG brings: half the memory of the one in its container
 

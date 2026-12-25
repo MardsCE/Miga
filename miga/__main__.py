@@ -11,6 +11,7 @@ For programs:
   miga stdio                MCP over standard input and output
   miga serve                the service itself, in this terminal
 """
+import contextlib
 import os
 import sys
 
@@ -22,11 +23,12 @@ def serve(watched=False):
         return main()
     home.load()
     home.private(home.DATA)
-    from .server import main
-    if watched:
-        return main()
-    with background.the_only_one():
-        main()
+    with contextlib.nullcontext() if watched else background.the_only_one():
+        from .searxng import SearXNG
+        searxng = SearXNG()
+        searxng.wake()          # it opens while the rest of Miga loads. If it could not, `main` tries once more and says why
+        from .server import main
+        main(searxng)
 
 
 def status():

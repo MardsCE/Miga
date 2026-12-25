@@ -321,8 +321,9 @@ class Server(uvicorn.Server):
             self.loop = None
 
 
-def main():
-    pace, searxng = selected_engines(), SearXNG()
+def main(searxng=None):
+    """`searxng`: one that may be opening already."""
+    pace, searxng = selected_engines(), searxng or SearXNG()
     try:
         missing = set(pace) - loaded_engines(searxng)
     except Unavailable as e:
