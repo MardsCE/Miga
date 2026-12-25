@@ -31,7 +31,7 @@ jobs:
       - name: Unit tests
         shell: bash
         run: |
-          uv run --no-sync python -X dev -m unittest discover -t . tests 2>&1 | tee tests.log; exit ${PIPESTATUS[0]}
+          uv run --no-sync python -X dev -m tests 2>&1 | tee tests.log; exit ${PIPESTATUS[0]}
       - name: What the processes that parse pages cost here
         if: always()
         shell: bash
@@ -109,4 +109,4 @@ jobs:
         run: |
           image=$(sed -n 's/^ *image: *\(ghcr\.io[^ ]*\).*/\1/p' compose.yml)
           docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 "$image" \
-            /app/.venv/bin/python -m unittest discover -t . tests
+            /app/.venv/bin/python -m tests

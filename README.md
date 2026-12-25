@@ -163,7 +163,7 @@ Something else may suit you better: [docs/landscape.md](docs/landscape.md).
 | `miga/plugins/` | The Hermes and OpenClaw plugins |
 | `evals/` | Benchmarks and how to repeat them |
 | `CHANGELOG.md` | What is new in each version |
-| `tests/` | `uv sync && .venv/bin/python -m unittest discover -t . tests` |
+| `tests/` | `uv sync && .venv/bin/python -m tests` |
 | `docs/img/make.py` | Draws the pictures on this page |
 
 | piece | what for | licence |
