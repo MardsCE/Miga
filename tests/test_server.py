@@ -30,7 +30,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
         self.service = service
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
-        server = Server(service.app())
+        self.server = server = Server(service.app())
         t = asyncio.create_task(server.serve([s]))
         while not server.started:
             await asyncio.sleep(0.02)
@@ -81,6 +81,12 @@ class HTTP(Base):
                 self.assertEqual((await self.http.get(path, headers=h)).status_code, 403, (h, path))
         self.assertEqual((await self.http.get("/search?q=x", headers={"origin": "http://localhost:3000"})).status_code, 200)
 
+    async def test_the_body_does_not_wait_for_the_client_to_confirm_the_headers(self):
+        await self.start(fine)
+        await self.http.get("/health")
+        for c in self.server.server_state.connections:
+            self.assertTrue(c.transport.get_extra_info("socket").getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY))
+        self.assertTrue(self.server.server_state.connections)
 
     async def test_it_says_when_what_parses_pages_is_not_closed_in(self):
         await self.start(fine)

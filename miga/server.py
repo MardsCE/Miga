@@ -30,6 +30,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.routing import Mount, Route
 from uvicorn.config import STARTUP_FAILURE
+from uvicorn.protocols.http.auto import AutoHTTPProtocol
 from uvicorn.server import HANDLED_SIGNALS, ServerState
 
 from . import firecrawl
@@ -288,13 +289,24 @@ class Dated(ServerState):
         self.fixed = headers
 
 
+class AtOnce(AutoHTTPProtocol):
+    """The headers and the body of an answer leave one after the other. Unless told otherwise, the system keeps the body until the client confirms the
+    headers, and a client that asked right after another answer takes 40 ms to do that. Asyncio only sees to it when a socket says its protocol, and on
+    Windows it never does."""
+
+    def connection_made(self, transport):
+        with contextlib.suppress(OSError):      # it may have left already
+            transport.get_extra_info("socket").setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        super().connection_made(transport)
+
+
 class Server(uvicorn.Server):
     """Uvicorn wakes up ten times a second to see whether it has to stop, and to write down the time for the next answer. That was most of
     what the service used at rest. This one sleeps until somebody asks, or tells it to stop."""
     loop, _should_exit = None, False
 
     def __init__(self, app, **settings):
-        super().__init__(uvicorn.Config(app, log_level="warning", access_log=False, date_header=False, **settings))
+        super().__init__(uvicorn.Config(app, http=AtOnce, log_level="warning", access_log=False, date_header=False, **settings))
         self.server_state = Dated()
 
     @property
