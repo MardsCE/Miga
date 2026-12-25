@@ -6,7 +6,7 @@ user instead of improvising.
 
 1. **Install it and connect yourself**, and no other agent. Your NAME is one of `claude`, `claude-desktop`, `codex`, `opencode`, `gemini`, `cursor`,
    `vscode`, `hermes`, `openclaw`. If you are none of these, leave NAME out and use the [addresses below](#if-your-name-is-not-in-the-list).
-   It downloads about 100 MB: allow several minutes. It has to run on the user's own machine and as their user, with internet access; if your commands run in a sandbox
+   It downloads about 120 MB: allow several minutes. It has to run on the user's own machine and as their user, with internet access; if your commands run in a sandbox
    or a container, ask the user to run it.
    - **Linux, macOS or WSL:**
      ```bash
