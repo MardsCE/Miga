@@ -162,7 +162,7 @@ Quizá te convenga más otra cosa: [docs/landscape.md](docs/landscape.md).
 | `miga/plugins/` | Los plugins de Hermes y OpenClaw |
 | `evals/` | Las pruebas comparativas y cómo repetirlas |
 | `CHANGELOG.md` | Qué cambia en cada versión (en inglés) |
-| `tests/` | `uv sync && .venv/bin/python -m unittest discover -t . tests` |
+| `tests/` | `uv sync && .venv/bin/python -m tests` |
 | `docs/img/make.py` | Dibuja las imágenes de esta página |
 
 | pieza | para qué | licencia |
