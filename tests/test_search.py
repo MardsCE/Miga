@@ -164,6 +164,23 @@ class SearchTest(unittest.TestCase):
         self.assertAlmostEqual(again["b"]["cooldown_s"], 180, delta=2)
         self.assertTrue(again["a"]["available"])
 
+    def test_an_engine_that_hangs_does_not_use_up_every_round(self):
+        """It rests 3 s, so it is free again before the one that works."""
+        for free, asked, found in ((15, ["a", "a", "b"], True), (21, ["a", "a"], False)):       # and nobody waits forever
+            with self.subTest(free):
+                x = self.make(lambda e: fine(e) if "b" in e else {"results": [], "unresponsive_engines": [["a", "timeout"]]})
+                self.scheduler.engines["b"].free_at = self.clock.t + free
+                d = x.search({"q": "x"})
+                self.assertEqual((self.asked(), bool(d["results"])), (asked, found))
+                self.assertLessEqual(self.clock.t, 1000 + s.MAX_WAIT_S)
+                self.assertIn(["a", "timeout"], d["unresponsive_engines"])
+
+    def test_with_something_to_show_there_is_no_third_round(self):
+        x = self.make(lambda e: self.junk(engine="a") if "a" in e else fine(e), {"a": 1, "b": 1, "c": 1})
+        self.scheduler.engines["b"].free_at = self.scheduler.engines["c"].free_at = self.clock.t + 7
+        self.assertTrue(x.search({"q": "x"})["results"])
+        self.assertEqual(self.asked(), ["a"])
+
     def test_second_round(self):
         x = self.make(lambda e: fine(e) if "b" in e else {"results": [], "unresponsive_engines": [["a", "timeout"]]})
         self.scheduler.engines["b"].free_at = self.clock.t + 2
