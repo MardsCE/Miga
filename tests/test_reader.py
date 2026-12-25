@@ -386,6 +386,15 @@ class Limits(Base):
                         await rd.add_passages("perceptron", [{"url": "https://wall.test/9"}])
                         self.assertEqual(len(asked), 2)
 
+    async def test_a_disk_that_takes_its_time_does_not_stop_the_rest(self):
+        rd, asked = self.site()
+        loop, get = threading.get_ident(), rd.cache.get
+        with mock.patch.object(rd.cache, "get", lambda key: self.assertNotEqual(threading.get_ident(), loop, key) or get(key)):
+            for results in (self.results(3), [{"url": "https://x.com/somebody/status/1"}, {"url": "https://p7.example.org/"}]):
+                await rd.add_passages("perceptron", results)
+            await rd.page("https://p77.example.org/")
+        self.assertIn("p77.example.org", rd.closed)
+
     async def test_several_pages_of_a_closed_site_count_once(self):
         rd = self.reader(lambda q: reply("no", 403))
         for hours in (6, 24):       # longer when it is still closed after the first rest

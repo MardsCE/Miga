@@ -4,11 +4,13 @@ SearXNG sends every query to every engine at once, which is how an instance gets
 Here each query only uses the engines whose turn it is, each with a request of its own, and an engine that blocks us rests longer
 every time.
 """
+import contextlib
 import json
 import math
 import os
 import queue
 import sqlite3
+import sys
 import threading
 import time
 import urllib.parse
@@ -40,6 +42,10 @@ MAX_SLOWDOWN = 8.0
 # the blame when they fail. On 120 searches with every engine healthy it never happened; twice in a row is taken for a block.
 DECOY, DECOYS = "unrelated answers", 2
 PASS_THROUGH = ("language", "pageno", "time_range", "safesearch")
+
+
+# What is on its way to the cache: rows at most, and how long whoever stops Miga waits for them.
+MOST_WAITING, CLOSE_S = 100, 3
 
 
 class BadRequest(Exception):
@@ -164,35 +170,80 @@ class Scheduler:
 
 
 class Cache:
-    """JSON values by key in a SQLite table, with an expiry and a maximum number of rows."""
+    """JSON values by key in a SQLite table, with an expiry and a maximum number of rows. Nobody waits for what is written: every 4 MB SQLite makes
+    sure that it is on the disk, which on a busy one took 21 s, and whoever wanted the cache meanwhile waited too, sometimes the whole service."""
+    # The same for all of them, because SQLite lets in one at a time: {(cache, key): row} that is not in the file yet, and who takes it there.
+    new, handing, writing, writer = {}, threading.Lock(), threading.Lock(), ThreadPoolExecutor(1, "cache")
 
     def __init__(self, path, table, ttl, max_rows=20_000):
         self.table, self.ttl, self.max_rows, self.purge_at = table, ttl, max_rows, 0.0
-        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=10)
-        self.lock = threading.Lock()
-        self.db.execute("PRAGMA journal_mode=WAL")
-        # Without waiting for the disk at each write, which on a busy one held up every search. A power cut may lose the last ones, nothing else.
-        self.db.execute("PRAGMA synchronous=NORMAL")
+        self.db, self.lock = self._open(path), threading.Lock()
         self.db.execute(f"CREATE TABLE IF NOT EXISTS {table} (k TEXT PRIMARY KEY, expires REAL, v TEXT)")
+        self.writes = self.db if path == ":memory:" else self._open(path)      # with one of its own, whoever reads does not wait for it
+
+    def _open(self, path):
+        db = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=10)
+        db.execute("PRAGMA journal_mode=WAL")
+        # Without waiting for the disk at each write. A power cut may lose the last ones, nothing else.
+        db.execute("PRAGMA synchronous=NORMAL")
+        db.execute("PRAGMA cache_size=-256")        # KB, and not 2 MB each: what another one writes empties it, so more is no faster
+        return db
 
     def close(self):
+        """Once everything is written or, if the disk takes longer than CLOSE_S, without the longest rows: whoever stops Miga does not wait for ever."""
+        with contextlib.suppress(TimeoutError):
+            self.writer.submit(int).result(CLOSE_S)     # it goes after what was handed before
+        with self.handing:
+            for at in [at for at in self.new if at[0] is self]:
+                del self.new[at]
+        with self.writing:
+            self.writes.close()
         with self.lock:
             self.db.close()
 
     def get(self, key):
-        with self.lock:
-            row = self.db.execute(f"SELECT v FROM {self.table} WHERE k=? AND expires>?", (key, time.time())).fetchone()
-        return json.loads(row[0]) if row else None
+        now = time.time()
+        if not (row := self.new.get((self, key))):
+            with self.lock:
+                row = self.db.execute(f"SELECT * FROM {self.table} WHERE k=?", (key,)).fetchone()
+        return json.loads(row[2]) if row and row[1] > now else None
 
     def put(self, key, value, ttl=None):
+        row = key, time.time() + (ttl or self.ttl), json.dumps(value, ensure_ascii=False)      # already as text: the caller goes on to change the value
+        with self.handing:
+            self.new[self, key] = row
+            if len(self.new) > MOST_WAITING:        # the disk does not keep up, or another program holds the file: a cache can do without a page
+                del self.new[max(self.new, key=self._length)]
+        self.writer.submit(self._write_one)
+
+    @classmethod
+    def _length(cls, at):
+        return len(cls.new[at][2])
+
+    @classmethod
+    def _write_one(cls):
+        """The shortest first: that an engine rests, or that a site turned us away, does not wait behind the pages, nor is it lost if Miga is killed meanwhile."""
+        with cls.writing:
+            with cls.handing:
+                if not cls.new:         # a newer value took the place of an older one, or it was let go
+                    return
+                at = min(cls.new, key=cls._length)
+                row = cls.new[at]
+            try:
+                at[0]._write(row)
+            except (sqlite3.Error, UnicodeError) as e:      # a full disk, for example. Whoever asked has the answer all the same
+                print(f"Not kept in the cache: {e}", file=sys.stderr, flush=True)
+            with cls.handing:
+                if cls.new.get(at) is row:      # and not a newer one
+                    del cls.new[at]
+
+    def _write(self, row):
         now = time.time()
-        with self.lock:
-            self.db.execute(f"INSERT OR REPLACE INTO {self.table} VALUES (?,?,?)",
-                            (key, now + (ttl or self.ttl), json.dumps(value, ensure_ascii=False)))
-            if now >= self.purge_at:
-                self.purge_at = now + 600
-                self.db.execute(f"DELETE FROM {self.table} WHERE expires<=?", (now,))
-                self.db.execute(f"DELETE FROM {self.table} WHERE k IN (SELECT k FROM {self.table} "
+        self.writes.execute(f"INSERT OR REPLACE INTO {self.table} VALUES (?,?,?)", row)
+        if now >= self.purge_at:
+            self.purge_at = now + 600
+            self.writes.execute(f"DELETE FROM {self.table} WHERE expires<=?", (now,))
+            self.writes.execute(f"DELETE FROM {self.table} WHERE k IN (SELECT k FROM {self.table} "
                                 "ORDER BY expires DESC LIMIT -1 OFFSET ?)", (self.max_rows,))
 
 
