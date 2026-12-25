@@ -10,7 +10,7 @@ warnings.filterwarnings("ignore", message="SOCKS support in urllib3")       # tr
 import trafilatura
 from lxml import etree, html
 
-from . import declared, doubt, forum, papers
+from . import declared, doubt, forum, lighter, papers        # noqa: F401
 from .doubt import DECLARED, FRAMED, MENUS
 from .process import give_back
 
