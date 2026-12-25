@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
-from miga import home
+from miga import __main__, home
 from miga import searxng as x
 
 REAL = home.SEARXNG / x.COMMIT
@@ -263,6 +263,14 @@ class Running(Base):
         self.ask(s)
         self.assertEqual((s.process.pid, s.falls), (pid, 0))
 
+    def test_it_opens_while_the_service_loads(self):
+        order = mock.Mock()
+        with mock.patch.object(x, "SearXNG", order.SearXNG), mock.patch("miga.server.main", order.main), \
+                mock.patch.object(home, "load"), mock.patch.object(home, "DATA", self.home / "data"), mock.patch.dict(os.environ):
+            os.environ.pop("SEARXNG_URL", None)
+            __main__.serve(watched=True)
+        self.assertEqual(order.mock_calls, [mock.call.SearXNG(), mock.call.SearXNG().wake(), mock.call.main(order.SearXNG.return_value)])
+
     def test_if_it_dies_the_same_search_opens_another(self):
         s = self.make()
         pid = self.ask(s)["pid"]
@@ -403,6 +411,12 @@ class Real(Base):
             self.assertEqual([n for n, _ in d["unresponsive_engines"]], [name], d)
             self.assertIn("6.2", str(d["answers"]))
         self.assertEqual(set(asked), {"search.yahoo.com:443", "yandex.com:443", "html.duckduckgo.com:443", "search.brave.com:443"})
+
+    def test_its_settings_are_the_same_with_the_fast_reader(self):
+        import yaml
+        for file in REAL / "searx/settings.yml", Path(x.__file__).with_name("searxng.yml"):
+            text = file.read_text(encoding="utf-8")
+            self.assertEqual(repr(yaml.load(text, yaml.CSafeLoader)), repr(yaml.load(text, yaml.SafeLoader)))
 
 
 if __name__ == "__main__":
