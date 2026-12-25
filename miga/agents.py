@@ -305,7 +305,9 @@ def _get(run, key):
 
 
 def _remember(name, run):
-    """Writes down what each setting has, before touching any, so that `disconnect` can put it back."""
+    """Writes down what each setting has, before touching any, so that `disconnect` can put it back.
+
+    One after another, although it is slow: OpenClaw locks its database even to read, and the second one at once fails."""
     again = FOLDERS[name]().exists()
     for key, file, ours, value in [(*s, _get(run, s[0])) for s in SETTINGS[name]]:
         # What is not ours is theirs. What looks like ours is theirs only if Miga was not here yet.

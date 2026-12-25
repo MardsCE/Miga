@@ -1,4 +1,4 @@
-"""python -m unittest discover -t . tests   (no network)"""
+"""Searching, with fake engines: no network."""
 import http.client
 import json
 import os

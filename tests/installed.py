@@ -4,6 +4,7 @@
 
 On the machines of GitHub it registers a real service.
 """
+import atexit
 import contextlib
 import functools
 import hashlib
@@ -111,13 +112,14 @@ def memory():
     """A folder that is not on a disk, or None. Installing writes thousands of small files, and with a busy disk that was most of the wait. On the
     machines of GitHub it stays on the disk, as on anybody's computer."""
     folder = Path("/dev/shm")
-    if sys.platform == "linux" and not os.environ.get("GITHUB_ACTIONS") and os.access(folder, os.W_OK | os.X_OK) and shutil.disk_usage(folder).free > 4 << 30:
+    if (sys.platform == "linux" and not os.environ.get("GITHUB_ACTIONS") and os.access(folder, os.W_OK | os.X_OK)
+            and shutil.disk_usage(folder).free > 4 << 30 and not os.statvfs(folder).f_flag & os.ST_NOEXEC):     # some do not let programs run from there
         return folder
 
 
 def spoiled(folder):
     """A release whose service falls as it starts."""
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     wheel = next((ROOT / "dist").glob("*.whl"))
     with zipfile.ZipFile(wheel) as old, zipfile.ZipFile(folder / wheel.name, "w", zipfile.ZIP_DEFLATED) as new:
         for f in old.namelist():
@@ -149,6 +151,8 @@ def agents(env, miga, connected):
 def main():
     folder = [a for a in sys.argv[1:] if not a.startswith("--")]
     home = Path(folder[0] if folder else tempfile.mkdtemp(prefix="Peña García ", dir=memory())) / ".miga"
+    if not folder:
+        atexit.register(shutil.rmtree, home.parent, ignore_errors=True)     # also if something fails: it may be in memory
     if not os.environ.get("GITHUB_ACTIONS"):        # this computer is somebody's: nothing of theirs is seen, nor changed
         os.environ |= {"MIGA_AUTOSTART": "0", **{k: str(home.parent) for k in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA")}}
         for k in ("XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "HERMES_HOME", "OPENCLAW_STATE_DIR"):
@@ -216,8 +220,6 @@ def main():
         check("nor any process", until(lambda: not processes(home), 10), processes(home))
         check("nobody answers any more", not until(answers, 1))
         agents(env, miga, False)
-        if not folder:
-            shutil.rmtree(home.parent)
 
 
 if __name__ == "__main__":
