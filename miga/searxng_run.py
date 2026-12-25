@@ -15,6 +15,8 @@ import threading
 import types
 import warnings
 
+READ_S = .004       # an engine that is told something needs longer than this to answer
+
 
 class Disposable(sqlite3.Connection):
     """SearXNG notes down cookies and the like while an engine answers, and waits for the disk up to six times. With a busy disk the
@@ -40,6 +42,37 @@ def read_ahead():
         with open(path, "rb", buffering=0) as f:
             while f.readinto(block):
                 pass
+
+
+def keep_connections():
+    """A connection to an engine lasts as long as this process, instead of the two minutes of curl: opening another took 0.4 s with Yandex and 0.2 s with Yahoo.
+    Some servers close theirs sooner, and with HTTP/2 curl may notice only when it asks: then the question goes out again."""
+    from curl_cffi import AsyncSession, CurlECode, CurlInfo, CurlOpt
+    from curl_cffi.requests.exceptions import HTTPError, Timeout
+    start, ask = AsyncSession.__init__, AsyncSession.request
+
+    def lasting(self, **k):
+        start(self, **k)
+        # A small packet a minute: many routers forget a connection where nothing has passed for some minutes.
+        self.curl_options = {CurlOpt.MAXAGE_CONN: 900, CurlOpt.TCP_KEEPALIVE: 1, CurlOpt.TCP_KEEPIDLE: 60, CurlOpt.TCP_KEEPINTVL: 60, **self.curl_options}
+        self.curl_infos = [CurlInfo.NUM_CONNECTS]
+
+    async def request(self, *a, **k):
+        try:
+            return await ask(self, *a, **k)
+        except (HTTPError, Timeout) as e:
+            r = e.response
+            if r is None or r.infos.get(CurlInfo.NUM_CONNECTS) != 0 or r.status_code:      # it was not an old one, or the engine did answer
+                raise
+            if isinstance(e, Timeout):
+                await self.aclose()         # it may be dead, after a sleep or on another network, and curl would go on using it: SearXNG opens another client
+                raise
+            # An engine that hangs up on a question has read it, and must not get it twice: that takes a trip there and back. With a connection that was
+            # closed before, it fails without leaving this computer: in 0.3 ms, and 3.6 the longest of 150.
+            if e.code != CurlECode.HTTP2 or r.elapsed.total_seconds() > READ_S:
+                raise
+            return await ask(self, *a, **k)
+    AsyncSession.__init__, AsyncSession.request = lasting, request
 
 
 def only_with(key, app):
@@ -75,6 +108,7 @@ def main(folder):
     pretend("searx.version_frozen", VERSION_STRING=version, VERSION_TAG=version, DOCKER_TAG=version,
             GIT_URL="https://github.com/searxng/searxng", GIT_BRANCH="master")
     sqlite3.Connection = Disposable
+    keep_connections()
     logging.getLogger("searx.botdetection").setLevel(logging.CRITICAL)      # not in use, and it complains that nobody configured it
     logging.getLogger("werkzeug").setLevel(logging.ERROR)                   # it would write down every search
     sys.path.insert(0, folder)

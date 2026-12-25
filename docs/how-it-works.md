@@ -64,6 +64,10 @@ Miga, and with the same settings: `compose.yml` carries a copy of `miga/searxng.
   names and contents of those files must give the digest written in the code, and the folder appears whole or not at all.
 - **It opens when somebody may search**: at the first search, or when an agent connects. After 15 minutes without a search it closes. That saves
   60 MB, and up to 1% of a processor core that it spends doing nothing. Opening again takes about a second, and it keeps the cookies of the engines.
+- **Its connections last as long as it does.** The library that makes them forgot one after two minutes without use, and opening another took 0.42 s with Yandex and 0.22 s with Yahoo.
+  Now it is 15 minutes, with a small packet a minute, because many routers forget a connection where nothing passes. DuckDuckGo and Yahoo close theirs sooner, and Yahoo in a way that the
+  library only notices when it asks again. Then the question goes out once more, but only if it failed before it could have reached the engine: one that reads it and hangs up does not
+  get it twice. And a connection where nothing comes back, after the computer slept or changed network, is not used again.
 - **There is one at most.** If it dies or stops answering, the same search opens another one. If that happens again, the waits grow: 4 s, 8 s... up to a minute.
 - **It never outlives Miga.** It holds one end of a pipe, and Miga the other. The system closes Miga's end however Miga ends, even if it is killed, and
   then SearXNG ends too. It is the same on Windows, macOS and Linux.
