@@ -1,0 +1,18 @@
+what = "Many searches arrive at once while one engine hangs, and some end as an outage although another engine works"
+seen = "Tests with many searches at once, 23 December 2026: they waited up to 20 s, which 2344b27 corrected. Set up again here with the times of SearXNG, 24 December: 2 of 9 fail, with yandex (timeout) as the only reason. The second round asks again the engine that was slow, because it is free before the good one. Version 0.1.0 did not do it."
+fixed = "2635273"
+
+[miga]
+ENGINES = "yahoo,yandex"
+
+[engines]
+yandex = {fails = "timeout", takes = 3.75}
+
+# At one every 2 s, the pace of Yahoo, the last one is served after 16.
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed {n}", read_pages = false}
+times = 9
+together = true
+fails = false
+says = ["4 March 1931"]
+under = 25

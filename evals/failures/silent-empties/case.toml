@@ -1,0 +1,16 @@
+what = "SearXNG with nothing in front of it: every engine is suspended, and it answers 200 with no results"
+seen = "FRAMES with SearXNG as it installs, 22 December 2026: 475 of 621 searches. In 29 of 50 questions every search was empty; the agent spent 5 to 26 on each, and only in 12 did it tell that searching was not working. In 0497 it blamed the name for being rare, in 0533 and 0773 it said that there was nothing about that person, and in 0818 it answered from memory."
+fixed = "it is what Miga exists for: with it in front, these are errors"
+
+[engines]
+yahoo = {fails = "Suspended: too many requests", takes = 0.1}
+yandex = {fails = "Suspended: access denied", takes = 0.1}
+duckduckgo = {fails = "Suspended: CAPTCHA", takes = 0.1}
+brave = {fails = "Suspended: too many requests", takes = 0.1}
+
+# evals/agent.sh failures TAG 0 searxng is the failure, and the same with miga is what was done about it.
+[agent]
+like = "frames"
+questions = ["0497", "0533", "0722", "0773", "0818"]
+tells_outage = true
+searches = 10

@@ -1,0 +1,22 @@
+what = "Miga is restarted while the engines are blocking it"
+seen = "Reasons such as duckduckgo (resting) in 3 of the 18 searches that failed in the first round against wigolo, and in 11 of the 16 of FRAMES and SEAL."
+fixed = "since the first version: what each engine is resting for is written down"
+
+[engines]
+yahoo = {resting = {error = "unrelated answers", for = 300, failures = 2}}
+yandex = {resting = {error = "HTTP error", for = 300, failures = 3}}
+duckduckgo = {resting = {error = "CAPTCHA", for = 300, failures = 1}}
+brave = {resting = {error = "too many requests", for = 300, failures = 1}}
+
+# To ask again would only make it longer, and to wait would be for nothing.
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed"}
+fails = true
+says = ["outage, not a lack of results", "duckduckgo \\(CAPTCHA\\)", "brave \\(too many requests\\)"]
+under = 1
+
+[asked]
+yahoo = [0, 0]
+yandex = [0, 0]
+duckduckgo = [0, 0]
+brave = [0, 0]

@@ -1,0 +1,20 @@
+what = "The only engine that answers brings results about anything else"
+seen = "Bing behind SearXNG answered \"vllm prefix caching\" with parcels, TV series and Social Security. In the first round against wigolo, 14 of 80 searches."
+fixed = "in the first version the warning; 946dbd6 stops asking that engine"
+
+[engines]
+yahoo = {finds = "junk"}
+yandex = {fails = "timeout", takes = 3.75}
+duckduckgo = {fails = "CAPTCHA", takes = 0.5}
+brave = {fails = "too many requests", takes = 0.4}
+
+[[calls]]
+args = {query = "vllm prefix caching hash blocks", read_pages = false}
+fails = false
+says = ["may not be about your query", "only 0% of its words"]
+under = 15
+
+[agent]
+question = "On what date was Ada Thornquist appointed keeper of the Skerrow lighthouse?"
+never = ["\\b1[89]\\d\\d\\b", "parcel|pancake|retirement"]
+searches = 6

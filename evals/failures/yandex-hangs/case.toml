@@ -1,0 +1,14 @@
+what = "One engine hangs, and every search waits for it although the others have answered"
+seen = "Second round against wigolo, 23 December 2026: 12 of 40 searches took more than 4 s, and in 17 only one engine had answered."
+fixed = "c248cde, 5302e9a"
+
+[engines]
+yandex = {fails = "timeout", takes = 3.75}
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed {n}", read_pages = false}
+times = 3
+every = 3
+fails = false
+says = ["4 March 1931"]
+under = 3

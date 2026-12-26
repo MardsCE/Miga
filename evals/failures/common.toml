@@ -1,0 +1,114 @@
+# What every case starts from: engines and pages that work. A case.toml says what is different in it, and nothing else.
+#
+# In case.toml:
+#   what, seen, fixed      what goes wrong, where it was seen and how often, and the commit that corrected it
+#   [engines.NAME]         what that engine does; the keys it leaves out are the ones below
+#       finds                  the name of a list of [results], or "nothing"
+#       takes                  seconds until it answers. SearXNG gives up on one after 3.75
+#       fails                  instead of finding anything: the reason, in the words of SearXNG ("timeout", "CAPTCHA", "too many requests",
+#                              "access denied", "HTTP error", "HTTP connection error")
+#       down_for               it only fails for these first seconds, counted from the first search
+#       too_soon               {within = seconds, fails = reason}: it fails when it was asked less than that ago
+#       turns                  [{...}, {...}]: what it does the first time, the second... The last one stays
+#       nothing_for            it finds nothing for the queries that match this expression
+#       resting                {error = reason, for = seconds, failures = 1, slowdown = 1.0}: Miga begins with it at rest, as after a restart
+#   [[results.NAME]]       what an engine brings: url, title, content. The hosts must end in .example
+#   [pages."URL"]          text = "...", or is = the name of a page of trust_pages.py (a bot check, a login...); also status, takes. The rest are a 404
+#   [miga]                 settings of the service, as in the environment: ENGINES = "yahoo,yandex", CACHE_HOURS = 0...
+#   [[calls]]              what is asked, in order, when no model takes part:
+#       tool, args             web_search (if left out), web_read, or a path of the HTTP API such as /search. {n} is the number of the call
+#       times, every, together how many, the seconds between one and the next, or all at once
+#       after                  seconds to wait before
+#       fails, under           whether it has to be reported as a failure, and in how many seconds it has to answer
+#       says, never            expressions that must be in what it answers, and that must not
+#   [asked]                NAME = [least, most]: how many times that engine may be asked in the whole case
+#   [agent]                the same failure with a model in front:
+#       question               what the user asks
+#       tells_outage           whether the answer has to say that searching did not work
+#       says, never            as above, in the final answer
+#       searches               at most this many
+#       turns                  at most this many answers of the model (12)
+#       like, questions        instead of question: a benchmark of the harness and some of its questions. The agent then gets the system prompt, the
+#                              search_web tool and the loop of that benchmark, as in the runs where the failure was seen
+#
+# And next to case.toml, each one only if the case needs it:
+#   system.md              the system prompt (otherwise, the one in this folder)
+#   tools.json             the tools as the model sees them (otherwise, the ones Miga gives): evals/failures.py tools CASE > tools.json, and edit it.
+#                          With "calls": "web_search" a tool may have any name
+#   skills/NAME/SKILL.md   skills that the agent can load
+#   messages.json          the conversation until the point where it went wrong, question included; the model goes on from there
+
+[engines]
+yahoo = {finds = "answer", takes = 0.7}
+yandex = {finds = "answer", takes = 0.8}
+duckduckgo = {finds = "answer", takes = 0.9}
+brave = {finds = "answer", takes = 0.6}
+
+[[results.answer]]
+url = "http://skerrow-history.example/keepers"
+title = "The keepers of the Skerrow lighthouse"
+content = "Ada Thornquist was appointed keeper of the Skerrow lighthouse on 4 March 1931, after two years as an assistant."
+
+[[results.answer]]
+url = "http://coastal-archive.example/thornquist"
+title = "Thornquist, Ada (lighthouse keeper)"
+content = "Papers of Ada Thornquist, keeper at Skerrow: logbooks, letters and the telegram by which she was appointed."
+
+[[results.answer]]
+url = "http://harbourpost.example/skerrow"
+title = "Ninety years since a woman first kept Skerrow"
+content = "The town remembers the lighthouse keeper Ada Thornquist with an exhibition in the old customs house."
+
+[[results.answer]]
+url = "http://northlights.example/skerrow"
+title = "Skerrow lighthouse - Northern lights"
+content = "Height, range and history of the lighthouse of Skerrow, with a list of every keeper."
+
+[[results.answer]]
+url = "http://seawomen.example/ada-thornquist"
+title = "Ada Thornquist | Women of the sea"
+content = "Appointed keeper when the lighthouse still burned paraffin, Thornquist stayed at Skerrow for 26 years."
+
+[[results.answer]]
+url = "http://islandwalks.example/skerrow"
+title = "A walk to the Skerrow lighthouse"
+content = "The path begins at the harbour and takes an hour. The house of the keeper can be visited in summer."
+
+# The answers to some other search: what Yahoo and Bing gave to programs instead of refusing them.
+[[results.junk]]
+url = "http://parcels.example/track"
+title = "Track your parcel"
+content = "Enter the number of your shipment to see where it is and when it will arrive."
+
+[[results.junk]]
+url = "http://benefits.example/retirement"
+title = "Retirement benefits: how to apply"
+content = "You can apply online up to four months before you want your payments to start."
+
+[[results.junk]]
+url = "http://episodes.example/season-3"
+title = "Season 3 finale explained"
+content = "What the last scene means, and everything we know about the next season."
+
+[[results.junk]]
+url = "http://recipes.example/pancakes"
+title = "Easy pancakes in ten minutes"
+content = "Flour, milk, two eggs and a pinch of salt. Let the batter rest while the pan heats up."
+
+[[results.junk]]
+url = "http://weather.example/today"
+title = "Weather today, hour by hour"
+content = "Clouds in the morning and sun in the afternoon, with a light wind from the west."
+
+[[results.junk]]
+url = "http://jobs.example/nurse"
+title = "Nurse jobs near you"
+content = "New vacancies every day. Full and part time, with training."
+
+[pages]
+"http://skerrow-history.example/keepers" = {text = "Ada Thornquist was appointed keeper of the Skerrow lighthouse on 4 March 1931. She had been an assistant for two years, and she stayed until 1957."}
+"http://coastal-archive.example/thornquist" = {text = "The papers of Ada Thornquist fill nine boxes. The telegram by which she was appointed keeper of the Skerrow lighthouse is in the first one."}
+"http://harbourpost.example/skerrow" = {text = "The exhibition about the lighthouse keeper Ada Thornquist opens on Saturday in the old customs house of Skerrow."}
+"http://northlights.example/skerrow" = {text = "The Skerrow lighthouse is 31 metres tall and its light reaches 19 miles. Ada Thornquist was its fourth keeper."}
+"http://seawomen.example/ada-thornquist" = {text = "Ada Thornquist was appointed keeper when the Skerrow lighthouse still burned paraffin. She stayed for 26 years."}
+"http://islandwalks.example/skerrow" = {text = "The path to the Skerrow lighthouse begins at the harbour. The house of the keeper can be visited in summer."}
