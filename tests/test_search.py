@@ -52,6 +52,23 @@ class SearchTest(unittest.TestCase):
         self.addCleanup(c.close)
         return c
 
+    def test_results_that_nobody_can_open_are_a_failure_of_their_engine(self):
+        """As Brave gives them, and SearXNG after it."""
+        hidden = [{**r, "url": f"http:///go/v1/AYrRRkUg{i}"} for i, r in enumerate(results("a") * 6)]
+        video = [{**r, "url": "https://video.example/1"} for r in results("a")]
+
+        class SearXNG:
+            def get(self, path):
+                if "engines=a" in path:
+                    return json.dumps({"results": hidden + video, "unresponsive_engines": []})
+                return json.dumps(fine(["b"]))
+        x = self.make(lambda engines: s.query_searxng(SearXNG(), "rosenblatt award", engines, {}), {"a": 1, "b": 1})
+        d = x.search({"q": "rosenblatt award"})
+        self.assertEqual({r["url"] for r in d["results"]}, {"http://x", "https://video.example/1"})
+        self.assertEqual(d["unresponsive_engines"], [["a", s.HIDDEN]])
+        self.assertTrue(self.scheduler.resting("a"))
+        self.assertFalse(self.scheduler.resting("b"))
+
     def test_pace_per_engine(self):
         x = self.make(fine)
         for i in range(3):

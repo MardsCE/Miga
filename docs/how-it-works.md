@@ -29,6 +29,8 @@ This service sits in front of it and adds:
   heavy testing, Yahoo answered a question about sourdough with books in Turkish, or with nothing. That passes for an answer. When it happens twice
   in a row while another engine does find what was asked, it counts as a block: the engine rests and what it brought is left out. In 121 searches
   recorded while Yahoo worked, it never happened once.
+- **Results that nobody can open are left out.** Since November 2026 Brave often hides where its results lead behind an address of its own, and what arrives through SearXNG has
+  no site: `http:///go/v1/...`. It depends on the query. That counts as a failure of the engine, so it rests and another one is asked. Miga does not undo what Brave hides.
 - **A cache** (SQLite, 24 h; `MIGA_CACHE_HOURS`). Empty answers are not stored. Identical queries at the same moment go out once.
 - **503 with the reason when the engines failed.** "They blocked us" is not "there is nothing about this"; the latter is
   still a 200 with no results.

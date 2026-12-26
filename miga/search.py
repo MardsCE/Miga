@@ -44,6 +44,7 @@ MAX_SLOWDOWN = 8.0
 # Some engines do not refuse a program: they give it the results of another search, or none. It passes for an answer, and then the others get
 # the blame when they fail. On 120 searches with every engine healthy it never happened; twice in a row is taken for a block.
 DECOY, DECOYS = "unrelated answers", 2
+HIDDEN = "hides where its results lead"
 PASS_THROUGH = ("language", "pageno", "time_range", "safesearch")
 
 
@@ -228,7 +229,18 @@ class Cache:
 
 def query_searxng(searxng, q, engines, extra):
     p = {**extra, "q": q, "format": "json", "engines": ",".join(engines)}
-    return json.loads(searxng.get(f"/search?{urllib.parse.urlencode(p)}"))
+    return with_address(json.loads(searxng.get(f"/search?{urllib.parse.urlencode(p)}")), engines)
+
+
+def with_address(d, engines):
+    """Without the results that nobody can open. Since November 2026 Brave often hides where its results lead behind an address of its own, and SearXNG
+    passes them on without a site: http:///go/v1/... The engine that does it has failed, whatever else it brought."""
+    found = d.get("results", [])
+    whole = [r for r in found if urllib.parse.urlsplit(r["url"]).netloc]
+    if len(whole) == len(found):
+        return d
+    hid = {n for r in found if r not in whole for n in r.get("engines") or engines}
+    return {**d, "results": whole, "unresponsive_engines": [*d.get("unresponsive_engines", []), *([n, HIDDEN] for n in sorted(hid))]}
 
 
 def merge(answers):
