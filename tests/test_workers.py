@@ -312,8 +312,8 @@ class OtherSystems(unittest.TestCase):
 
 
 class Weight(unittest.TestCase):
-    def test_the_server_does_not_load_the_parsers(self):
-        code = "import sys, miga.server; print([m for m in ('lxml', 'trafilatura', 'pypdf') if m in sys.modules])"
+    def test_the_server_does_not_load_the_parsers_nor_what_only_the_tests_use(self):
+        code = "import sys, miga.server; print([m for m in ('lxml', 'trafilatura', 'pypdf', 'mcp', 'pydantic') if m in sys.modules])"
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], text=True).strip(), "[]")
 
     @unittest.skipUnless(sys.platform == "linux" and platform.libc_ver()[0] == "glibc", "the only one that gives each thread its own")

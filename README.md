@@ -172,10 +172,9 @@ Something else may suit you better: [docs/landscape.md](docs/landscape.md).
 | `trafilatura`, `lxml` | getting the clean text of a page | Apache-2.0, BSD |
 | `pypdf` | reading PDFs | BSD |
 | `httpx`, `httpcore` | downloading over HTTP/2 and checking which address it connects to | BSD |
-| `mcp`, `pydantic` | MCP server | MIT |
 | `starlette`, `uvicorn` | HTTP server | BSD |
 
-Nine direct ones, 47 packages in all and 22 more for SearXNG, pinned in `uv.lock`. The cache, the pace per engine and the passage selection (BM25) are our own code.
+Seven direct ones, 29 packages in all and 26 more for SearXNG, pinned in `uv.lock`. The cache, the pace per engine and the passage selection (BM25) are our own code.
 The plugins install nothing.
 </details>
 
