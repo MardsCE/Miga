@@ -425,11 +425,12 @@ class Search:
                 last = time.monotonic()
                 continue
             got[name] = found
-            if alone and len(found["results"]) < FEW:
+            few = len(found["results"]) < FEW or name in failures(found)        # of one that hides the rest, what can be opened is what matters least
+            if alone and few:
                 call(0)
                 last = time.monotonic()
             alone = False
-            if end is None and len(found["results"]) >= FEW and related.closest(q, found["results"]) >= related.FOUND:
+            if end is None and not few and related.closest(q, found["results"]) >= related.FOUND:
                 end = max(time.monotonic(), last + took) + LATE_S       # the one that was asked last has as long as if all had been asked with it
         with lock:
             while not answers.empty():

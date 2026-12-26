@@ -22,8 +22,8 @@ This service sits in front of it and adds:
   Rests survive a restart. If the first round brings nothing, or nothing to do with the query, a second one tries the remaining engines,
   and once more those that only took too long. It also does when a single engine answered and found less than half of the query's words.
 - **The slowest engine does not decide how long a search takes.** SearXNG answers when its last engine does, so one that hung made everyone wait 4 s. Here
-  each engine gets a request of its own, and once one has found what was asked (5 results or more, and one with half of the query's words), the others
-  get half a second more. Of 122 answers of healthy engines, one came later than that. A late answer is not used, but it still tells how that engine is doing.
+  each engine gets a request of its own, and once one has found what was asked (5 results or more, one with half of the query's words, and none hidden), the
+  others get half a second more. Of 122 answers of healthy engines, one came later than that. A late answer is not used, but it still tells how that engine is doing.
   The answers are put together with SearXNG's own rules: on 38 recorded searches, the same pages, texts, scores and order as its code gives.
 - **Blocks in disguise are noticed.** An engine may not refuse a program, but hand it the results of someone else's search: after a morning of
   heavy testing, Yahoo answered a question about sourdough with books in Turkish, or with nothing. That passes for an answer. When it happens twice

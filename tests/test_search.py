@@ -71,6 +71,21 @@ class SearchTest(unittest.TestCase):
         self.assertTrue(self.scheduler.resting("a"))
         self.assertFalse(self.scheduler.resting("b"))
 
+    def test_what_remains_of_an_engine_that_hides_the_rest_is_not_enough(self):
+        """Brave's videos do come with an address. When it was the first to answer, six of them passed for all that there was."""
+        def answer(engines):
+            if engines == ["a"]:
+                self.clock.t += 2
+                return {**self.many("a"), "unresponsive_engines": [["a", s.HIDDEN]]}
+            time.sleep(.2)
+            return self.many("b")
+        for free_in in (0, s.GRACE_S + .1):         # the second time "a" is asked alone, and "b" is free when it answers
+            with self.subTest(free_in=free_in), mock.patch.object(s, "LATE_S", .05):
+                x = self.make(answer, {"a": 1, "b": 1})
+                self.scheduler.engines["b"].free_at = self.clock.t + free_in
+                d = x.search({"q": "rosenblatt award"})
+                self.assertEqual(({e for r in d["results"] for e in r["engines"]}, d["unresponsive_engines"]), ({"a", "b"}, [["a", s.HIDDEN]]))
+
     def test_pace_per_engine(self):
         x = self.make(fine)
         for i in range(3):
