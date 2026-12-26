@@ -26,8 +26,8 @@ Se llama Miga porque sigue el rastro hasta la página que pidió tu agente y, si
 </picture>
 
 ## Instalar
-No hace falta nada antes: ni Docker, ni Python, ni ser administrador. Descarga unos 120 MB, ocupa 230 MB de disco, todo en una carpeta (`~/.miga`), y unos 150 MB de
-memoria en reposo, o 90 si lleva un cuarto de hora sin buscar (en Linux: [comparado con otros](evals/README.md#memory-and-processor)).
+No hace falta nada antes: ni Docker, ni Python, ni ser administrador. Descarga unos 120 MB, ocupa 220 MB de disco, todo en una carpeta (`~/.miga`), y unos 120 MB de
+memoria en reposo, o 45 si lleva un cuarto de hora sin buscar (en Linux: [comparado con otros](evals/README.md#memory-and-processor)).
 
 ### Que lo haga tu agente
 Pega esto en Hermes, OpenClaw, Claude Code, Codex o cualquier otro agente que pueda ejecutar comandos:
@@ -93,7 +93,7 @@ Qué se probó y cómo, agentes en contenedores o en otra máquina, y qué cambi
 </picture>
 
 Lo de Miga incluye su SearXNG. Los otros hacen más con lo suyo: un modelo propio que compara textos y un navegador para las páginas que lo necesitan. Se midieron en contenedores, y
-Miga como se instala ahora, sin contenedor ([todas las cifras](evals/README.md#memory-and-processor)).
+Miga como se instala ahora, sin contenedor. Son de la 0.3.0: la 0.5.0 gasta menos ([todas las cifras](evals/README.md#memory-and-processor)).
 
 ### Encontrar la respuesta
 Las mismas 30 preguntas de datos a Miga y a [wigolo](https://github.com/KnockOutEZ/wigolo), por MCP, el 23 de diciembre de 2026. Una miga llena es una pregunta cuya respuesta

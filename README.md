@@ -27,8 +27,8 @@ bread at the end, it says so.
 </picture>
 
 ## Install
-Nothing is needed first: no Docker, no Python, no administrator. It downloads about 120 MB, takes 230 MB of disk, all in one folder (`~/.miga`), and about 150 MB of
-memory at rest, or 90 after a quarter of an hour without searches (on Linux: [how that compares](evals/README.md#memory-and-processor)).
+Nothing is needed first: no Docker, no Python, no administrator. It downloads about 120 MB, takes 220 MB of disk, all in one folder (`~/.miga`), and about 120 MB of
+memory at rest, or 45 after a quarter of an hour without searches (on Linux: [how that compares](evals/README.md#memory-and-processor)).
 
 ### Let your agent do it
 Paste this into Hermes, OpenClaw, Claude Code, Codex, or any other agent that can run commands:
@@ -94,7 +94,7 @@ What was tested and how, agents in containers or on other machines, and what con
 </picture>
 
 Miga's figures include its SearXNG. The others do more with theirs: an embedding model of their own, and a browser for the pages that need one. They ran in containers, and Miga
-as it is installed now, without one ([every figure](evals/README.md#memory-and-processor)).
+as it is installed now, without one. They are from 0.3.0: 0.5.0 takes less ([every figure](evals/README.md#memory-and-processor)).
 
 ### Finding the answer
 The same 30 factual questions to Miga and to [wigolo](https://github.com/KnockOutEZ/wigolo), over MCP, on 23 December 2026. A full crumb is a question whose answer was in the

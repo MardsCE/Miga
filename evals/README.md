@@ -160,6 +160,8 @@ time started anew. Miga's figures include its SearXNG. Medians, with the lowest 
 - **The first column is from the day after the others,** 24 December, and without Docker, which is how Miga is installed now. The other two tools ran in containers, and were
   not measured again. How much of their memory is due to the container was not measured either.
 - After 15 minutes without searches Miga closes its SearXNG, and the next search starts it again. That is why it goes down to 87 MB.
+- **Miga 0.5.0 takes less,** measured apart on 26 December 2026, on the same computer, with the same 12 pages and one or two searches: 94 MB just started, against 138 of 0.4.0 at
+  the same time; 109 and 120 one minute after working, against 154; and 42 after 17 minutes. One round for each figure, so the table keeps those that have three.
 - **In Docker, Miga 0.3.0 at rest uses 0.16% of one core (0.16–0.18),** after correcting [what woke it up](../docs/how-it-works.md#at-rest). That was measured apart: the version
   before and the one after ran side by side, two copies of each, with 12 local pages and 4 searches against fake engines, and then three windows of 10 minutes in
   which nobody asked for anything. Before, 0.95 to 1.05%.

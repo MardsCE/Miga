@@ -4,7 +4,8 @@
 Lighter: a third less memory just started, and less processor for each page. **To update,** run again the command you installed it with.
 
 **Lighter**
-- Just started it takes 94 MB instead of 138, with its SearXNG. After reading 12 pages and searching twice, 120 instead of 154. Half of what Miga itself took was the official library
+- Just started it takes 94 MB instead of 138, with its SearXNG. After reading 12 pages and searching twice, 120 instead of 154, and
+  42 instead of some 85 after a quarter of an hour without searches. Half of what Miga itself took was the official library
   of MCP, of which it used little. Now it speaks MCP with its own code, to the same agents and with the same two tools.
 - Taking the text out of a page needs 31% less processor. In 249 real pages the text is the same, letter by letter.
 - 14 packages fewer to download and to trust: 55 instead of 69, those of SearXNG included. It takes 10 MB less of disk.
