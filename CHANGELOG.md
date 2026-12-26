@@ -1,6 +1,6 @@
 # Changes
 
-## 0.4.0 (not published yet)
+## 0.4.0 (26 December 2026)
 Faster when an agent sends several searches at once, and harder to stop. **To update,** run again the command you installed it with.
 
 **Faster**
