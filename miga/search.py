@@ -50,8 +50,8 @@ HIDDEN = "hides where its results lead"
 PASS_THROUGH = ("language", "pageno", "time_range", "safesearch")
 
 
-# What is on its way to the cache: rows at most, and how long whoever stops Miga waits for them.
-MOST_WAITING, CLOSE_S = 100, 3
+# What is on its way to the cache: rows at most, how long whoever stops Miga waits for them, and the characters of those that are written even so.
+MOST_WAITING, CLOSE_S, SHORT = 100, 3, 1000
 
 
 class BadRequest(Exception):
@@ -224,10 +224,15 @@ class Cache:
         """Once everything is written or, if the disk takes longer than CLOSE_S, without the longest rows: whoever stops Miga does not wait for ever."""
         with contextlib.suppress(TimeoutError):
             self.writer.submit(int).result(CLOSE_S)     # it goes after what was handed before
-        with self.handing:
-            for at in [at for at in self.new if at[0] is self]:
-                del self.new[at]
         with self.writing:
+            with self.handing:
+                left = [self.new.pop(at) for at in [at for at in self.new if at[0] is self]]
+            # That an engine rests is short, and must not be lost: Miga would go back to an engine that is blocking it. This way it does not wait for the disk.
+            with contextlib.suppress(sqlite3.Error, UnicodeError):
+                self.writes.execute("PRAGMA wal_autocheckpoint=0")
+                for row in left:
+                    if len(row[2]) <= SHORT:
+                        self._write(row)
             self.writes.close()
         with self.lock:
             self.db.close()

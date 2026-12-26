@@ -230,12 +230,16 @@ class SearchTest(unittest.TestCase):
             self.assertEqual(wrote, ["brave", "page 0", "page 1", "page 2"])
             stuck = threading.Event()
             pages.writer.submit(stuck.wait, 10)
-            pages.put("page", "x")
+            pages.put("page", "x" * 2000)
+            pages.put("door", "closed")
             t = time.monotonic()
             with mock.patch.object(s, "CLOSE_S", .1):       # whoever stops Miga does not wait for ever
                 pages.close()
             self.assertLess(time.monotonic() - t, 5)
+            pages = s.Cache(os.path.join(folder, "cache.db"), "pages", 60)
+            self.assertEqual([pages.get(k) for k in ("page", "door")], [None, "closed"])        # but what is short is not lost
             stuck.set()
+            pages.close()
             rests.close()
 
     def test_a_cache_that_cannot_be_written_is_no_reason_to_fail(self):
