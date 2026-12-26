@@ -1,5 +1,24 @@
 # Changes
 
+## 0.4.0 (not published yet)
+Faster when an agent sends several searches at once, and harder to stop. **To update,** run again the command you installed it with.
+
+**Faster**
+- Searches sent together share the search engines instead of waiting for one another. In 60 recorded searches sent two at a time, both are back in 0.9 seconds instead of 1.8, with no
+  fewer answers and with 29% fewer requests to the engines. While Yahoo blocks your network it finds a little less: about 5 answers fewer of every 180.
+- It starts in 1.1 seconds instead of 1.7.
+- A program that asks again on the same connection no longer waits 40 ms for each answer.
+
+**Lighter**
+- After working it stays at 107 MB instead of 118. Just started, it takes the same as before.
+
+**Corrected**
+- Brave has begun to hide where its results lead, and Miga passed on addresses that nobody could open. Now they are left out, and another engine is asked. It happens in every version before
+  this one.
+- With many searches at once and an engine that hangs, some said that searching was unavailable although another engine worked: 2 of 9. Now, before giving up, it asks the engines that
+  nobody has asked. It happened in 0.2.0 and 0.3.0.
+- A page made on purpose of thousands of spaces could stop the service for 15 seconds or more. Now it takes nothing.
+
 ## 0.3.0 (24 December 2026)
 It no longer needs Docker, on Windows, macOS or Linux. **To update,** run the command in the [README](https://github.com/MardsCE/Miga/blob/v0.3.0/README.md#or-with-one-command). It
 stops the version that ran in Docker, keeps your settings, and deletes that version once this one works. If this one does not work on your computer, the other starts again.
