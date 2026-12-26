@@ -190,7 +190,7 @@ class Turns:
 
     def wait(self, source):
         if source.name not in self.free:
-            self.free[source.name] = (self.cache.get(f"turn:{source.name}") or {}).get("free", 0)
+            self.free.setdefault(source.name, (self.cache.get(f"turn:{source.name}") or {}).get("free", 0))     # `rest` may have been first
         return max(0.0, self.free[source.name] - self.clock())
 
     def rest(self, source, seconds):
@@ -309,14 +309,14 @@ class Reader:
 
     async def _reddit_lets_programs_in(self, address):
         """Only asked with REDDIT=1, and once a day. If the answer does not arrive, it is a no."""
-        if not (known := self.cache.get("robots:Reddit")):
+        if not (known := await asyncio.to_thread(self.cache.get, "robots:Reddit")):
             rules = RobotFileParser()
             try:
                 rules.parse((await self._download(REDDIT_ROBOTS))[0].decode("utf-8", "replace").splitlines())
                 known = {"allowed": rules.can_fetch("*", address)}
             except (Failure, httpx.HTTPError):
                 known = {"allowed": False}
-            self.cache.put("robots:Reddit", known, ROBOTS_TTL_S)
+            await asyncio.to_thread(self.cache.put, "robots:Reddit", known, ROBOTS_TTL_S)
         return known["allowed"]
 
     async def _document(self, url):
@@ -420,6 +420,7 @@ class Reader:
         """Reads `pages` of the first results and adds `passages` to them. A few more are downloaded ahead, in case one fails or is slow.
         Whatever does not arrive in time is left out."""
         t0 = time.monotonic()
+        await asyncio.to_thread(self._recall, results[:pages + pages // SPARE])     # it seldom gets further down
         end = t0 + deadline
         queue, running, read, failed = self._readable(results), {}, [], 0
 
@@ -458,6 +459,14 @@ class Reader:
         await asyncio.to_thread(pick)
         return {"read": len(read), "failed": failed, "seconds": round(time.monotonic() - t0, 2)}
 
+    def _recall(self, results):
+        """What the cache knows of these sites, in a thread and before it is needed: a disk that takes its time would stop the whole service."""
+        for r in results:
+            self._door(urlsplit(r["url"]).hostname or "")
+            with contextlib.suppress(ValueError):
+                if special := social.route(r["url"]):
+                    self.turns.wait(special.source)
+
     def _readable(self, results):
         """The results worth a read, in order. From a site that takes slow visitors, only one, and only if it is its turn."""
         used = set()
@@ -485,15 +494,17 @@ class Reader:
             return None
 
     def _door(self, host):
-        if host not in self.closed:
+        if not (known := self.closed.get(host)):
             if len(self.closed) > 5000:
                 self.closed.clear()
-            self.closed[host] = self.cache.get(f"door:{host}") or [0, 0]
-        return self.closed[host]
+            known = self.closed.setdefault(host, self.cache.get(f"door:{host}") or [0, 0])      # another thread may have been first
+        return known
 
     async def _knocked(self, url, failure=None):
         """Remembers whether a site let us read. A timeout or a page that is gone say nothing: they may be our connection, or that page."""
         host, why = urlsplit(url).hostname or "", str(failure or "")
+        if host not in self.closed:
+            await asyncio.to_thread(self._door, host)
         sure, until = self._door(host)
         if not failure:
             now, rest = 0, 0
