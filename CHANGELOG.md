@@ -1,5 +1,23 @@
 # Changes
 
+## 0.5.0 (not published yet)
+Lighter: a third less memory just started, and less processor for each page. **To update,** run again the command you installed it with.
+
+**Lighter**
+- Just started it takes 94 MB instead of 138, with its SearXNG. After reading 12 pages and searching twice, 120 instead of 154. Half of what Miga itself took was the official library
+  of MCP, of which it used little. Now it speaks MCP with its own code, to the same agents and with the same two tools.
+- Taking the text out of a page needs 31% less processor. In 249 real pages the text is the same, letter by letter.
+- 14 packages fewer to download and to trust: 55 instead of 69, those of SearXNG included. It takes 10 MB less of disk.
+- An agent that gives a wrong parameter is told in a few words what it has to be.
+
+**Faster**
+- It starts in 0.7 seconds instead of 1.1.
+- No search waits for the disk. What it finds is written in the background: with a disk that other programs keep busy, the longest wait went from 1.2 seconds to 0.01.
+
+**Corrected**
+- When Brave hid where its results lead, the videos that it does show passed for a whole answer, and the other engines were not waited for: a question about bread got six videos and
+  nothing else. It happened in 0.4.0.
+
 ## 0.4.0 (26 December 2026)
 Faster when an agent sends several searches at once, and harder to stop. **To update,** run again the command you installed it with.
 
