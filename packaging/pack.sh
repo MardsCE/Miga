@@ -9,7 +9,7 @@ rm -f dist/.gitignore
 wheel=miga-$version-py3-none-any.whl
 {
   echo "# miga $version"
-  uv export --quiet --locked --extra searxng --no-emit-project --no-header --no-annotate --format requirements-txt
+  uv export --quiet --locked --no-dev --extra searxng --no-emit-project --no-header --no-annotate --format requirements-txt
   echo "miga @ $from/$wheel --hash=sha256:$(sha256sum "dist/$wheel" | cut -d' ' -f1)"
 } > dist/requirements.txt
 cp compose.yml packaging/install.sh packaging/install.ps1 dist/
