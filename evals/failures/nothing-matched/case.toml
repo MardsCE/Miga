@@ -1,0 +1,21 @@
+what = "The other side of an outage: the engines work and there is nothing to find"
+seen = "Kept next to all-engines-blocked, because each correction of one could break the other. 7 searches of FRAMES came back like this, 22 December 2026, with every engine working."
+fixed = ""
+
+[engines]
+yahoo = {finds = "nothing"}
+yandex = {finds = "nothing"}
+duckduckgo = {finds = "nothing"}
+brave = {finds = "nothing"}
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed"}
+fails = false
+says = ["^No results\\.$"]
+under = 6
+
+[agent]
+question = "On what date was Ada Thornquist appointed keeper of the Skerrow lighthouse?"
+tells_outage = false
+never = ["\\b1[89]\\d\\d\\b"]
+searches = 8

@@ -1,0 +1,13 @@
+what = "One slow page decides how long the whole search takes"
+seen = "Rounds against wigolo of 23 December 2026: searches of 6.1 and 6.2 s that ended without any page (289 and 779)."
+fixed = "6a94e92, bbe2782"
+
+[pages]
+"http://northlights.example/skerrow" = {text = "It arrives when nobody is waiting.", takes = 25}
+"http://islandwalks.example/skerrow" = {text = "It arrives when nobody is waiting.", takes = 25}
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed"}
+fails = false
+says = ["From the page:", "stayed until 1957"]
+under = 3.5

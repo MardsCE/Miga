@@ -1,0 +1,29 @@
+what = "Only one engine is free, it finds a part of what was asked, and that is taken for the answer"
+seen = "Fourth round against wigolo, 23 December 2026: the 2 answers that the new code lost (647 and 670) were like this. Of 40 searches, Yandex alone brought 26 answers, and with DuckDuckGo 35."
+fixed = "c5aa6be"
+
+[miga]
+ENGINES = "yandex,duckduckgo"
+
+[engines]
+yandex = {finds = "part"}
+duckduckgo = {resting = {error = "timeout", for = 5}}
+
+[[results.part]]
+url = "http://northcoast.example/keepers"
+title = "Keepers of the north coast"
+content = "Who looked after the lamps, from 1850 until they were made automatic."
+
+[[results.part]]
+url = "http://lamps.example/history"
+title = "A short history of the lighthouse"
+content = "From fires on a hill to electric lamps."
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed", read_pages = false}
+fails = false
+says = ["4 March 1931"]
+under = 8
+
+[asked]
+duckduckgo = [1, 1]

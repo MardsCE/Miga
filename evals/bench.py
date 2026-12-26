@@ -174,4 +174,7 @@ def with_questions(load_bench):
 
 if __name__ == "__main__":
     harness_run.load_bench = with_questions(harness_run.load_bench)
+    if sys.argv[1:2] == ["failures"]:
+        import failures_agent
+        failures_agent.register(harness_run)
     harness_run.main()

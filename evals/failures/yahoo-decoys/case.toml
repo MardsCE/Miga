@@ -1,0 +1,23 @@
+what = "An engine blocks by answering some other search, passes for the one that works, and the good one gets the blame when it is slow"
+seen = "First round against wigolo, 23 December 2026: 14 of 80 searches brought only results about something else, and 18 nothing at all."
+fixed = "946dbd6"
+
+# Yahoo always answers something else. DuckDuckGo and Brave are resting. Yandex is the one that works, and now and then it is slow. When Yahoo passed
+# for the good one, a slow answer of Yandex left it resting, and the next searches failed in 0.01 s or brought only junk.
+[engines]
+yahoo = {finds = "junk", takes = 0.7}
+yandex = {turns = [{}, {fails = "timeout", takes = 3.75}, {}, {}, {fails = "timeout", takes = 3.75}, {}]}
+duckduckgo = {resting = {error = "CAPTCHA", for = 600, failures = 2}}
+brave = {resting = {error = "too many requests", for = 600, failures = 2}}
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed {n}", read_pages = false}
+times = 5
+every = 2.5
+fails = false
+says = ["4 March 1931"]
+never = ["Track your parcel"]
+under = 12
+
+[asked]
+yahoo = [2, 3]          # two answers about something else, while Yandex finds it, are enough to notice

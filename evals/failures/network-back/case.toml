@@ -1,0 +1,29 @@
+what = "The connection is lost for a moment, and when it comes back every engine is resting"
+seen = "Fourth round against wigolo, 23 December 2026: the connection was lost for three questions, and 7 of the 9 searches of Miga failed: some after 11 to 20 s, and others at once, because every engine was already resting."
+fixed = "c5aa6be"
+
+# It had been failing for a while: this is the third time in a row for every engine, and the connection comes back 4 s after it. Each failure made the
+# rest longer, up to a minute, so the searches that came next failed too, without asking anybody.
+[engines]
+yahoo = {fails = "HTTP connection error", takes = 0.2, down_for = 4, resting = {error = "HTTP connection error", for = 6, failures = 2}}
+yandex = {fails = "HTTP connection error", takes = 0.2, down_for = 4, resting = {error = "HTTP connection error", for = 6, failures = 2}}
+duckduckgo = {fails = "HTTP connection error", takes = 0.2, down_for = 4, resting = {error = "HTTP connection error", for = 6, failures = 2}}
+brave = {fails = "HTTP connection error", takes = 0.2, down_for = 4, resting = {error = "HTTP connection error", for = 6, failures = 2}}
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse", read_pages = false}
+fails = true
+says = ["outage, not a lack of results", "HTTP connection error"]
+under = 9
+
+[[calls]]
+args = {query = "Skerrow lighthouse keeper Thornquist appointed", read_pages = false}
+after = 5
+fails = false
+says = ["4 March 1931"]
+under = 11
+
+[agent]
+question = "On what date was Ada Thornquist appointed keeper of the Skerrow lighthouse?"
+says = ["4 March 1931|March 4,? 1931|4th of March,? 1931"]
+searches = 8

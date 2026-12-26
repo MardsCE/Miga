@@ -1,6 +1,12 @@
 # evals
 
-Four tests, from cheapest to most complete, a check of how [papers](#papers) arrive and another of [which passages](#choosing-the-passages) are chosen. None needs a paid API: the model that answers and the one that grades can be local.
+Five tests, from cheapest to most complete, a check of how [papers](#papers) arrive and another of [which passages](#choosing-the-passages) are chosen. None needs a paid API: the model that answers and the one that grades can be local.
+
+**Do the failures that kept coming back stay away?** Blocked engines, CAPTCHAs, empty answers and long waits, [set up again as they happened](#failures-that-came-back).
+Needs nothing but the code; no search engine or real site takes part:
+```bash
+uv run evals/failures.py run
+```
 
 **Does a tool pass off something else as the page?** Needs only Docker; no search engine or real site takes part:
 ```bash
@@ -60,6 +66,54 @@ The service caches for 24 h: repeating a sample measures the model, not the sear
 - **Reasoning is off.** If the model server does not separate the reasoning (`--reasoning-parser` in vLLM) it ends up glued to
   the answer and the grade is unreadable: it happened with 57 of 60 in the first run.
 - **Do not compare with published percentages:** different model, different judge, different sample.
+
+## Failures that came back
+Each folder of [failures/](failures) is one failure seen while Miga was written and used, with where and how often. The service is the real one. Only what surrounds it is played by a
+small server: what each engine answers, in the words and with the times of SearXNG, and the pages. 24 December 2026, and 0.4.0 two days later:
+
+| | 0.1.0 | 0.2.0 | 0.3.0 | 0.4.0 |
+|---|---|---|---|---|
+| `all-engines-blocked`: time out, CAPTCHA, too many requests, and one that gives nothing without saying why | ✓ | ✓ | ✓ | ✓ |
+| `nothing-matched`: the engines work and there is nothing to find | ✓ | ✓ | ✓ | ✓ |
+| `asked-too-often`: a CAPTCHA at the second search in a row | ✓ | ✓ | ✓ | ✓ |
+| `blocked-before-restart` | ✓ | ✓ | ✓ | ✓ |
+| `only-junk`: the only engine that answers brings something else | ✓ | ✓ | ✓ | ✓ |
+| `pages-behind-a-bot-check` | ✓ | ✓ | ✓ | ✓ |
+| `site-with-a-path`: `site:` with a path finds nothing | ✓ | ✓ | ✓ | ✓ |
+| `yahoo-decoys`: an engine blocks by answering some other search | ✗ | ✓ | ✓ | ✓ |
+| `yandex-hangs`: every search waits for the slowest engine | ✗ | ✓ | ✓ | ✓ |
+| `slow-page`: every search waits for the slowest page | ✗ | ✓ | ✓ | ✓ |
+| `network-back`: the connection is back and the engines are still resting | ✗ | ✓ | ✓ | ✓ |
+| `one-engine-found-little` | ✗ | ✓ | ✓ | ✓ |
+| `hung-engine-in-a-burst`: 9 searches at once with an engine that hangs | ✓ | ✗ | ✗ | ✓ |
+
+In the last one, 2 of the 9 searches ended as an outage although another engine worked. 0.4.0 corrected it. The ones that pass in every version were also run on copies of the code broken
+on purpose, and there each of them fails.
+
+**With a model in front.** Seven of them also say what an agent has to do: tell that searching did not work, not make up a date, try again. It gets the case's system prompt, tools,
+skills and previous messages. `silent-empties` repeats the runs of FRAMES that were recorded, with the same questions, prompt, tool
+and empty answers. This part needs the harness, as below:
+```bash
+evals/agent.sh failures TAG 0 miga                     # all of them; add --context-window N if the server does not tell how much it can hold
+evals/agent.sh failures TAG 0 searxng                  # silent-empties with nothing between the agent and SearXNG, which is how it failed
+CASES="only-junk" evals/agent.sh failures TAG 0 miga   # some of them
+python3 evals/table.py failures TAG
+```
+No real model has been through them yet, only two scripted ones: one that repeats what the tools say, which passes, and one that makes up a date, which fails.
+
+**To change a case or add one,** edit its `case.toml`, or copy the folder. [common.toml](failures/common.toml) explains every key, and has the engines and pages that work, so a case only says
+what is different. Next to it can go `system.md`, `tools.json`, `skills/NAME/SKILL.md` and `messages.json`, the conversation until the point where it went wrong.
+```bash
+uv run evals/failures.py run only-junk -v              # one case, with what it answered
+uv run evals/failures.py serve only-junk               # leave it open, and connect any agent to the address it gives
+uv run evals/failures.py run --tag old --code FOLDER   # another version of the code: git archive v0.1.0 | tar -x -C FOLDER
+uv run evals/failures.py table old new                 # side by side
+```
+What to know before trusting it:
+- **What fails is what SearXNG says,** not the engines. If one of them changes its pages, or SearXNG its way of asking, nothing here will notice.
+- The first searches after installing without Docker, which took 6 to 14 s on a busy disk, are not here: that happened inside SearXNG. `tests/test_searxng.py` looks after it.
+- The engines of the cases do always the same. The real ones do not, and a case that passes says that this failure is not back, not that searching works.
+- The answers of the agents are graded with expressions, which can be wrong with words that nobody thought of. They are in the results, to read them.
 
 ## Results
 **100 real pages** (22 December 2026, code of commit `9aee10c`). The rules were written down before opening any page:

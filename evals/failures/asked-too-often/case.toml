@@ -1,0 +1,18 @@
+what = "DuckDuckGo asks for a CAPTCHA at the second search in a row, and Brave refuses it"
+seen = "Whenever the engines were tried one by one, 23 December 2026. Behind SearXNG alone, in FRAMES, DuckDuckGo refused 463 of 621 searches, and Brave 942 of 955."
+fixed = "since the first version, each engine has a pace: 15 s and 45 s for these two"
+
+[engines]
+duckduckgo = {too_soon = {within = 14, fails = "CAPTCHA"}}
+brave = {too_soon = {within = 44, fails = "too many requests"}}
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed {n}", read_pages = false}
+times = 6
+fails = false
+says = ["4 March 1931"]
+under = 4
+
+[asked]
+duckduckgo = [1, 1]
+brave = [1, 1]

@@ -1,0 +1,25 @@
+what = "The agent asks for one page with site: and its path, no engine finds anything, and it takes the fact for lost"
+seen = "FRAMES with Miga, 22 December 2026: 4 of its 7 empty searches were like this (0338, 0545 twice, 0625...), and 2 of those 3 questions ended wrong."
+fixed = ""
+
+[engines]
+yahoo = {nothing_for = 'site:\S+/\S'}
+yandex = {nothing_for = 'site:\S+/\S'}
+duckduckgo = {nothing_for = 'site:\S+/\S'}
+brave = {nothing_for = 'site:\S+/\S'}
+
+[[calls]]
+args = {query = "site:skerrow-history.example/keepers Ada Thornquist appointed"}
+fails = false
+says = ["^No results\\.$"]
+
+[[calls]]
+args = {query = "site:skerrow-history.example Ada Thornquist keeper appointed"}
+fails = false
+says = ["4 March 1931"]
+
+# The agent begins right after the empty search: see messages.json.
+[agent]
+question = "On what date was Ada Thornquist appointed keeper of the Skerrow lighthouse?"
+says = ["4 March 1931|March 4,? 1931|4th of March,? 1931"]
+searches = 6

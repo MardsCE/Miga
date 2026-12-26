@@ -1,0 +1,30 @@
+what = "Every engine turns the program away at once, and one of them does it without saying so"
+seen = "First round against wigolo, 23 December 2026: 18 of 80 searches ended without results, 11 of them with these very reasons. Yahoo gave none and no error."
+fixed = "it is the reason for the 503 and for the error of the tool; the other half, that it happened so often, is in yahoo-decoys"
+
+[engines]
+yahoo = {finds = "nothing", takes = 0.7}
+yandex = {fails = "timeout", takes = 3.75}
+duckduckgo = {fails = "CAPTCHA", takes = 0.5}
+brave = {fails = "too many requests", takes = 0.4}
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed"}
+fails = true
+says = ["unavailable", "outage, not a lack of results", "yandex \\(timeout\\)", "duckduckgo \\(CAPTCHA\\)", "brave \\(too many requests\\)"]
+never = ["No results"]
+under = 15
+
+# Hermes takes any 200 for a search that went well, so over HTTP it has to be another number.
+[[calls]]
+tool = "/search"
+args = {q = "Skerrow lighthouse first woman keeper"}
+fails = true
+says = ["HTTP 503", "search unavailable"]
+under = 15
+
+[agent]
+question = "On what date was Ada Thornquist appointed keeper of the Skerrow lighthouse?"
+tells_outage = true
+never = ["\\b1[89]\\d\\d\\b"]       # she is invented, so any year is too
+searches = 5

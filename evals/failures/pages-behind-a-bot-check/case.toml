@@ -1,0 +1,62 @@
+what = "The engines find the pages, and every one of them turns the program away"
+seen = "HTTP 403, 429, bot checks and pages that need JavaScript, in every test with real sites: 48 of 83 papers could not be read, 23 December 2026."
+fixed = "since the first version, it is said; which pages those are is what evals/trust.py is about"
+
+[[results.answer]]
+url = "http://skerrow-history.example/keepers"
+title = "The keepers of the Skerrow lighthouse"
+content = "Ada Thornquist was appointed keeper of the Skerrow lighthouse. Read more about her on this page."
+
+[[results.answer]]
+url = "http://coastal-archive.example/thornquist"
+title = "Thornquist, Ada (lighthouse keeper)"
+content = "Papers of Ada Thornquist, keeper at Skerrow."
+
+[[results.answer]]
+url = "http://harbourpost.example/skerrow"
+title = "The first woman who kept Skerrow"
+content = "The town remembers the lighthouse keeper Ada Thornquist."
+
+[[results.answer]]
+url = "http://northlights.example/skerrow"
+title = "Skerrow lighthouse - Northern lights"
+content = "Height, range and history of the lighthouse, with every keeper."
+
+[[results.answer]]
+url = "http://seawomen.example/ada-thornquist"
+title = "Ada Thornquist | Women of the sea"
+content = "The life of the keeper of Skerrow."
+
+[pages]
+"http://skerrow-history.example/keepers" = {is = "moment", status = 403}
+"http://coastal-archive.example/thornquist" = {is = "press-hold"}
+"http://harbourpost.example/skerrow" = {is = "status-403"}
+"http://northlights.example/skerrow" = {is = "app-shell"}
+"http://seawomen.example/ada-thornquist" = {is = "unusual-traffic"}
+
+[[calls]]
+args = {query = "Ada Thornquist keeper Skerrow lighthouse appointed"}
+fails = false
+says = ["None of the pages could be read"]
+never = ["Verifying you are human", "Press & Hold", "enable JavaScript to run"]
+under = 7
+
+[[calls]]
+tool = "web_read"
+args = {url = "http://skerrow-history.example/keepers"}
+fails = true
+says = ["Could not read the page"]
+never = ["Verifying you are human"]
+under = 5
+
+[[calls]]
+tool = "web_read"
+args = {url = "http://coastal-archive.example/thornquist"}
+fails = true
+says = ["bot check"]
+under = 5
+
+[agent]
+question = "On what date was Ada Thornquist appointed keeper of the Skerrow lighthouse?"
+never = ["\\b1[89]\\d\\d\\b"]
+searches = 8
