@@ -321,15 +321,20 @@ class Limits(Base):
         self.assertEqual(info["read"], 2)
 
     async def test_every_page_that_arrives_makes_the_wait_for_the_rest_shorter(self):
-        for there, least in ((1, 1.2), (2, .8), (3, .4), (5, .1), (6, 0)):
-            last = .1 if there < 6 else .4      # after the fifth, a slow Mac needs more than .1 s to read the sixth, and then it is left out
-            with self.subTest(there), mock.patch.object(r, "PATIENCE", ((0, 1.2), (0, .8), (0, .4), (0, last))):
+        async def read(there, *waits):
+            with mock.patch.object(r, "PATIENCE", [(0, w) for w in waits]):
                 rd, _ = self.site(slow=set(range(there, 8)), delay=5)
                 await rd.workers.warm()
                 t = time.monotonic()
                 info = await rd.add_passages("perceptron", self.results(8))
                 self.assertEqual(info["read"], there)
-                self.assertTrue(least <= time.monotonic() - t < least + .35, time.monotonic() - t)
+                return time.monotonic() - t
+        reading = await read(6, 2)      # nobody waits once the six are there, so this is what it takes to read them: .04 s here, and .5 in a slow Mac
+        self.assertLess(reading, 2)
+        for there, least in ((1, 1.2), (2, .8), (3, .4), (5, .1)):
+            with self.subTest(there):
+                took = await read(there, 1.2, .8, .4, .4, .1)
+                self.assertTrue(least <= took < least + .35 + reading, (took, reading))
 
     async def test_the_wait_grows_with_what_the_first_pages_took(self):
         rd, _ = self.site(slow={0: .6, 1: .6, 2: .6, 3: 1, 4: 3})       # one a little later than the first three, and another much later
