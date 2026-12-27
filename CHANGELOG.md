@@ -16,10 +16,10 @@ It can read the pages that need JavaScript, if you ask it to. **To update,** run
 - On Linux, if the system runs out of the memory that Miga is allowed, what is closed is the process that asked for too much, and not all of Miga.
 
 ## 0.5.0 (26 December 2026)
-Lighter: a third less memory just started, and less processor for each page. **To update,** run again the command you installed it with.
+Lighter: a third less memory at rest, and less processor for each page. **To update,** run again the command you installed it with.
 
 **Lighter**
-- Just started it takes 94 MB instead of 138, with its SearXNG. After reading 12 pages and searching twice, 120 instead of 154, and
+- At rest, before the first search, it takes 94 MB instead of 138, with its SearXNG. After reading 12 pages and searching twice, 120 instead of 154, and
   42 instead of some 85 after a quarter of an hour without searches. Half of what Miga itself took was the official library
   of MCP, of which it used little. Now it speaks MCP with its own code, to the same agents and with the same two tools.
 - Taking the text out of a page needs 31% less processor. In 249 real pages the text is the same, letter by letter.

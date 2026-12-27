@@ -26,7 +26,9 @@ next test, with real pages, is the one to look at.
 **What does each service cost, and does it bring the answer?** Needs Docker on Linux and [uv](https://docs.astral.sh/uv/). `rivals.sh` builds the image of wigolo with Chrome:
 ```bash
 evals/rivals.sh && evals/rivals.sh remove
-evals/cost.py weight && evals/cost.py search 40 && evals/cost.py score
+evals/cost.py weight                                           # memory and processor
+evals/cost.py search 30 60 && evals/cost.py answer             # 30 questions, after the first 60, which are used
+evals/cost.py score
 ```
 
 **What do the processes that parse pages cost on this computer?** In time and in memory, on Linux, macOS or Windows, with invented pages:
@@ -141,40 +143,86 @@ Every verdict is in [real_pages.json](real_pages.json). What to know before quot
 - It is about reading, not about searching or about better answers. That has not been measured with this version yet.
 
 ### Memory and processor
-23 and 24 December 2026, on a desktop with Linux and 56 threads. Every tool got the same 12 pages and 4 searches with the text of the pages, over MCP, three times, each
-time started anew. Miga's figures include its SearXNG. Medians, with the lowest and highest of the three rounds:
+27 December 2026, from 1:04 to 2:11, on a desktop with Linux and 56 threads. Every tool got the same 12 pages and 4 searches with the text of the pages, over MCP, three times, each
+time started anew, and the three at the same time. Miga's figures include its SearXNG. Medians, with the lowest and highest of the three rounds:
 
-| | Miga 0.3.0 | Miga 0.2.0, in Docker | wigolo 0.4.0 | TinySearch 0.7.6 |
-|---|---|---|---|---|
-| Download | 123 MB | 176 MB | 746 MB (461 without the browser) | 417 MB |
-| Memory just started | 128 MB (128–187) | 167 MB (164–169) | 173 MB (170–189) | 89 MB (69–173) |
-| Highest | 270 MB (256–273) | 320 MB (320–329) | 1,624 MB (1,441–1,977) | 1,365 MB (650–1,517) |
-| 1 minute after working | 149 MB (147–150) | 201 MB (195–203) | 932 MB (894–1,102) | 1,235 MB (475–1,454) |
-| 5 minutes after | 149 MB (147–150) | 201 MB (194–204) | 788 MB (719–952) | 967 MB (230–1,080) |
-| 17 minutes after | 87 MB (86–87) | not measured | not measured | not measured |
-| Processor time, 12 pages | 6 s (6–7) | 8 s (8–9) | 341 s (298–352) | 65 s (58–67) |
-| Processor time, 4 searches | 3.5 s (2.5–3.7) | 5 s | 67 s (60–86) | 146 s (10–180) |
-| Processor at rest, of one core | 0.08% (0.06–0.08) | 1.2% (0.9–1.4) | 0.1% | 24% |
+| | Miga 0.5.0 | wigolo 0.4.0 | TinySearch 0.7.6 |
+|---|---|---|---|
+| Download | some 120 MB | 746 MB (461 without the browser) | 417 MB |
+| Memory, one minute after starting | 151 MB (133–154) | 170 MB (169–171) | 136 MB (69–168) |
+| Highest | 237 MB (237–252) | 1,702 MB (1,583–1,845) | 1,229 MB (1,036–1,585) |
+| 1 minute after working | 105 MB (104–111) | 942 MB (935–976) | 1,087 MB (600–1,440) |
+| 5 minutes after | 104 MB (104–111) | 782 MB (726–824) | 896 MB (422–1,051) |
+| 17 minutes after | 42 MB (42–43) | 782 MB (723–824) | 896 MB (422–1,126) |
+| Processor time, 12 pages | 6 s (6–7) | 427 s (425–473) | 62 s (58–78) |
+| Processor time, 4 searches | 4 s (2–5) | 77 s (66–82) | 104 s (45–222) |
+| Processor at rest, of one core | 0.05% (0.05–0.06) | 0.02% (0.01–0.02) | 21% (20–24) |
+| Pages that arrived, of 12 | 11 (10–11) | 11 | 12 |
+| Searches that brought text, of 4 | 4 | 4 (3–4) | 1 (1–2) |
 
 `evals/cost.py weight` repeats it. What to know before quoting this:
-- **The first column is from the day after the others,** 24 December, and without Docker, which is how Miga is installed now. The other two tools ran in containers, and were
-  not measured again. How much of their memory is due to the container was not measured either.
-- After 15 minutes without searches Miga closes its SearXNG, and the next search starts it again. That is why it goes down to 87 MB.
-- **Miga 0.5.0 takes less,** measured apart on 26 December 2026, on the same computer, with the same 12 pages and one or two searches: 94 MB just started, against 138 of 0.4.0 at
-  the same time; 109 and 120 one minute after working, against 154; and 42 after 17 minutes. One round for each figure, so the table keeps those that have three.
+- **The others do more with it.** wigolo and TinySearch run an embedding model on what they read, and a browser for the pages that need one. Miga counts
+  words and opens no browser, so there are pages that it cannot read and they can.
+- **They ran in containers, and Miga did not,** which is how it is installed. How much of their memory is due to the container was not measured.
+- **The computer was busy with other things,** the same for the three, which makes any work take somewhat more processor. wigolo's 12 pages were 341 s four days before.
+- **Most of TinySearch's searches brought nothing,** so its figures for searching are of a tool that is trying, and not of one that finds.
+- Each one ran with its own settings, except that wigolo's image had Chrome added, since without it it found almost nothing on this network, and that its models were downloaded
+  beforehand, as `wigolo init` does.
+- Miga gives back what it used to start a few seconds after that first minute: from then on it takes 91 MB until somebody asks. After 15 minutes without searches it closes its SearXNG, and the
+  next search starts it again. That is why it goes down to 42.
+- **Before:** on 23 and 24 December, with the same work, Miga 0.3.0 got to 270 MB and stayed at 149, and Miga 0.2.0, in Docker, 320 and 201. wigolo got to 1,624 and stayed at 788, and
+  TinySearch 1,365 and 967. Every round is in [cost.json](cost.json).
 - **In Docker, Miga 0.3.0 at rest uses 0.16% of one core (0.16–0.18),** after correcting [what woke it up](../docs/how-it-works.md#at-rest). That was measured apart: the version
   before and the one after ran side by side, two copies of each, with 12 local pages and 4 searches against fake engines, and then three windows of 10 minutes in
   which nobody asked for anything. Before, 0.95 to 1.05%.
-- In one of the rounds only 1 of TinySearch's 4 searches brought any text, and that is where its lowest figures come from.
-- **The others do more with it.** wigolo and TinySearch run an embedding model on what they read, and a browser for the pages that need one. Miga counts
-  words and opens no browser, so there are pages that it cannot read and they can.
-- Both ran with their default settings, except that wigolo's image had Chrome added: without it, it found almost nothing on this network.
 - wigolo publishes [its own figures](https://github.com/KnockOutEZ/wigolo/blob/main/docs/measurements.md#runtime-memory-and-timing) for version 0.3.4, on a Mac: up to 1,593 MB
   in a search, and 714 MB more in its browser.
 
 ### Searching, against wigolo
-23 December 2026. The same questions of SimpleQA Verified to both, over MCP, one search per question and 12 seconds between searches, in random order. wigolo ran
-two ways: reading 3 pages, its maximum, and as it comes, which opens none. Its cache was skipped, and Miga had none.
+26 December 2026, from 22:30 to 0:30, Miga 0.5.0 and wigolo 0.4.0. The same 60 questions to both, over MCP, one search per question with the question as it is, 12 seconds between
+searches, in random order. Two ways each, so that the search engines saw as much of one as of the other:
+
+| 60 questions | Right | Wrong | "I don't know" | Failed searches | The answer was in the text | Seconds: median | 9 of 10 under | Tokens: median |
+|---|---|---|---|---|---|---|---|---|
+| Miga, as it comes: up to 6 pages | 46 | 4 | 10 | 0 | 47 | 1.6 | 2.8 | 1,502 |
+| wigolo, at its best: `search_depth: deep`, `read: 3` | 35 | 3 | 22 | 9 | 38 | 8.5 | 10.1 | 4,140 |
+| Miga, opening no page | 42 | 4 | 14 | 0 | 41 | 0.8 | 1.4 | 773 |
+| wigolo, as it comes: opens none | 37 | 1 | 22 | 10 | 32 | 0.9 | 2.4 | 1,789 |
+
+| Questions that were answered right | only with the first | only with the second | By chance (sign test) |
+|---|---|---|---|
+| **Miga as it comes, wigolo at its best** | 17 | 6 | p = 0.035 |
+| Miga as it comes, wigolo as it comes | 16 | 7 | p = 0.09 |
+| Miga opening no page, wigolo as it comes | 11 | 6 | p = 0.33 |
+| wigolo at its best, wigolo as it comes | 1 | 3 | p = 0.62 |
+
+**How it was done.** The questions, the comparison that counts (the one in bold) and how to grade were written down before asking anything.
+- **The questions are new.** All 1,000 of SimpleQA Verified had been used at some point while writing Miga, so these come from the first SimpleQA, of 4,326: drawn at random, without those that
+  resemble one of the thousand. Seven of the first ones had appeared in another study of ours, and were left out.
+- **What counts is whether a model answers right with only the text that the search brought.** Qwen4-35B-A3B answered, told to say "I don't know" if the text did not say it. Another
+  model, Muse Glimmer 1.5, graded with SimpleQA's own instructions, without being told which tool it was. The 18 answers in which it did not agree with a comparison letter by letter, and
+  the 12 that it graded as wrong, were read by a third model, also without knowing. It changed nothing, and gave the one grade that was missing (right, for Miga opening no page).
+- **wigolo had the models that its own `init` installs,** and was also asked with `deep`, which its authors recommend for the searches that matter. In the earlier rounds it had neither.
+- **Pages that publish the questions were taken out for both.** In 30 of Miga's 120 replies there was one, and in 6 of wigolo's: Yandex finds many copies of the benchmark. We looked for what
+  could be left of them in the answers graded as right, and found none.
+- **Neither had anything saved,** and both kept their files in memory, because the disk of the computer was busy with other work. They were started anew halfway, after a pause of 45 minutes.
+
+**What to know before quoting this:**
+- **The difference is in the searches that fail.** wigolo turned down what its engines gave it, because it had nothing to do with the question, and said so: 9 times at its best. Miga had the
+  right answer to those 9. In the other 51 they tie, 37 and 35. Against wigolo as it comes, in the 50 where it did not fail, 37 and 37.
+- **It depends on the connection.** Of the 112 times that wigolo asked Bing the ordinary way, 109 brought something else, so it was left with DuckDuckGo. Miga got nothing from Yahoo or Brave, and was
+  left with Yandex and DuckDuckGo. Elsewhere, or on another day, either could do better.
+- **At its best wigolo did not do better than as it comes,** only slower. In a first search it also loads its models, which took 37 s and is not counted.
+- One night, one computer, questions in English about a single fact, some of them with an answer that is debatable. We wrote Miga and designed the test.
+- **It is about searching once.** wigolo also opens a browser when a page needs it, goes through whole sites and gathers material about a subject. None of that was measured.
+- The tool definitions, which many agents load in every conversation, take 358 tokens in Miga and 8,539 in wigolo, which has ten tools instead of two.
+
+Every question, with its seconds, tokens and grade: [cost.json](cost.json). `evals/cost.py search` and `answer` repeat it with others.
+
+#### The five rounds before
+23 December 2026, while the search was being written. They are here because they tell what was corrected, not to compare: the questions were of SimpleQA Verified, wigolo ran without the models
+that its setup installs, and what was counted is whether the answer was in the text, not whether a model got it right. The same questions to both, over MCP, one search per question and 12 seconds between searches, in random order. wigolo ran
+two ways: reading 3 pages, its maximum, at the usual depth, and as it comes, which opens none. Its cache was skipped, and Miga had none.
 
 There were five rounds, with new questions each time that had not been used while writing the code:
 
@@ -203,7 +251,7 @@ There were five rounds, with new questions each time that had not been used whil
 - **Between rounds we corrected Miga.** After the first, it learned to notice the engines that block by answering something else, which had made it lose the one
   that worked. After the second, it stopped asking Yandex over HTTP/3, where searches hung at times. After the third, it
   stopped waiting for [the slowest engine and the slowest pages](../docs/how-it-works.md). After the fourth, it asks another engine when only one answered and found little, and
-  recovers sooner when the network comes back. The 5th round is the code as it is now.
+  recovers sooner when the network comes back. The 5th round is version 0.2.0.
 - **Faster than before, and maybe a little worse at finding.** In the 57 questions of the last two rounds the new code was faster in 44 (p < 0.001), and 9 of 10 searches took under
   2.2 s instead of 3.2. It found 48 answers and the old one 51: all 3 of the difference were found only by the old one, which can be chance (p = 0.25). In two of them the new one had a single
   engine at hand; here it had two searches to do for each one of the old one, and so its engines were resting more often.
@@ -213,9 +261,8 @@ There were five rounds, with new questions each time that had not been used whil
 - **In the 5th,** against wigolo reading pages, 7 answers were only in Miga's text and 2 only in wigolo's (p = 0.18); against wigolo as it comes, 9 and 1 (p = 0.02).
 - **As it comes, wigolo is faster than Miga reading pages:** it opens none. Miga can do that too (`read_pages: false`), and then both take the same, 0.9 s. In the 1st round it brought fewer
   answers that way, 13 against 21; in the last two, 48 against 36, and 13 were only in Miga's text and 1 only in wigolo's (p = 0.002).
-- The tool definitions, which every conversation pays for, take 393 tokens in Miga and 9,328 in wigolo, which has ten tools instead of two.
 
-Seconds, tokens and answers of each question: [cost.json](cost.json). `evals/cost.py search` repeats it with others. What to know before quoting this:
+What to know before quoting them:
 - **One connection, on a day of heavy testing.** Yahoo and Brave were blocking Miga, and Bing often answered wigolo with something else. Elsewhere, or on another day,
   either could do better.
 - "The answer in the text" looks for the reference answer letter by letter. A year may be there by chance, and an answer written another way does not count. It does not say
