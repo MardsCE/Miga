@@ -47,6 +47,23 @@ async def gone(what):
     return False
 
 
+def mail_program(test, folder):
+    """One that only leaves word that it was opened: (whether it was, what to change in the environment)."""
+    word = folder / "opened"
+    if sys.platform == "darwin":
+        return lambda: not subprocess.run(["pgrep", "-x", "Mail"], capture_output=True).returncode, {}
+    if sys.platform == "win32":
+        import winreg
+        key = r"Software\Classes\mailto"
+        winreg.SetValueEx(winreg.CreateKey(winreg.HKEY_CURRENT_USER, key), "URL Protocol", 0, winreg.REG_SZ, "")
+        winreg.SetValue(winreg.HKEY_CURRENT_USER, key + r"\shell\open\command", winreg.REG_SZ, f'cmd.exe /c echo opened> "{word}"')
+        test.addCleanup(subprocess.run, ["reg", "delete", "HKCU\\" + key, "/f"], capture_output=True)
+        return word.exists, {}
+    (program := folder / "xdg-open").write_text(f"#!/bin/sh\necho opened > '{word}'\n")
+    program.chmod(0o755)
+    return word.exists, {"PATH": f"{folder}:{os.environ['PATH']}"}
+
+
 class Drawn(Base):
     """`self.pages` has what each address answers: a body, or a response."""
 
@@ -184,17 +201,19 @@ class Hostile(Drawn):
         self.assertEqual((await self.draw(page, MAX_SAID=1_000_000))[0], "the page sends too much")
         self.assertNotIn("https://bad.example/x", self.asked)
 
+    @unittest.skipUnless(sys.platform == "linux" or os.environ.get("GITHUB_ACTIONS"), "it would open the one of whoever tries this")
     async def test_it_does_not_open_the_mail_program(self):
-        seen, bring = [], b.Browser._bring
-
-        async def noted(browser, page, p):
-            seen.append(p["request"]["url"])
-            await bring(browser, page, p)
-        with mock.patch.object(b.Browser, "_bring", noted):
-            html, address = await self.draw(f"<p>{TEXT}</p><script>location = 'mailto:someone@bad.example?body=text'</script>")
-        self.assertEqual(address, "https://bad.example/")
-        self.assertTrue([u for u in seen if u.startswith(b.NOWHERE + "mailto")], seen)          # that is where it went, and not to the system
-        self.assertFalse([u for u in self.asked if "invalid" in u])
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            opened, mail = mail_program(self, Path(d))
+            page = f"""<p>{TEXT}</p><iframe src="mailto:frame@bad.example"></iframe><a id=a href="mailto:link@bad.example">x</a>
+                <script>location = 'mailto:page@bad.example?body=text'; setTimeout(() => a.click(), 200)</script>"""
+            with mock.patch.dict(os.environ, mail):
+                self.assertIn("Rosenblatt", (await self.draw(page))[0])
+                await asyncio.sleep(2)
+                self.assertFalse(opened())
+                with mock.patch.object(b, "NOBODY", "about:blank"):          # without that, it does: when it no longer does, all this can go
+                    await self.draw(page)
+                self.assertTrue(await gone(lambda: not opened()), "it does not open even so")
 
     async def test_neither_half_a_character_nor_a_huge_address_break_the_answer(self):
         self.pages["https://bad.example/"] = (f"<div id=root></div><script>root.innerHTML = '<p>\\ud800 {TEXT}</p>'; "
@@ -448,11 +467,10 @@ class Isolated(Drawn):
     async def test_the_processes_that_run_the_page_are_locked_up(self):
         locked = []
 
-        def look():             # while the page is open
-            for p in Path("/proc").glob("[0-9]*"):
-                with contextlib.suppress(OSError):
-                    if b"--type=renderer" in (p / "cmdline").read_bytes() and os.getpgid(int(p.name)) == rd.browser.chrome.process.pid:
-                        locked.append("Seccomp:\t2" in (p / "status").read_text())
+        async def look():       # while the page is open
+            for p in (await rd.browser.chrome.tell("SystemInfo.getProcessInfo"))["processInfo"]:
+                if p["type"] == "renderer":
+                    locked.append("Seccomp:\t2" in Path(f"/proc/{p['id']}/status").read_text())
             return reply("")
         self.pages |= {"https://app.example/": DRAWS + "<script src=/look.js></script>", "https://app.example/look.js": look}
         rd = self.with_browser()
@@ -510,7 +528,7 @@ class Switch(Folder):
         self.assertEqual(home.written(), {"MIGA_BROWSER": "0"})
 
     def test_one_that_cannot_be_used_changes_nothing(self):
-        for program, why in (("/none", "no such program"), (sys.executable, "could not be used")):
+        for program, why in (("/none", "no such program"), (sys.executable, "could not be used.*What it says: .*python")):
             with self.assertRaisesRegex(background.Problem, f"{why}.*Nothing was changed"):
                 self.say("on", program)
         with self.assertRaisesRegex(background.Problem, "what can be said"):

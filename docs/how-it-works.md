@@ -398,7 +398,7 @@ it is not available in Docker, and Miga does not run it itself: the browser does
   after 30 seconds without use.
 - **It has no network.** Each file that the page asks for is requested from Miga, which downloads it with the same rules as any page: only public addresses, checked on the connection, and nothing
   from Reddit. A test tries to get out to the computer and its network in some twenty ways, WebRTC, WebSockets and names that change address among them, and none arrives. Images, video, fonts,
-  frames, counters of visits and checks for humans are not downloaded. It cannot open your mail program either.
+  frames, counters of visits and checks for humans are not downloaded. Nor can it open your mail program, or any other.
 - **Its name does not change address** while the page is open, so that it cannot be a site first and something in your house later.
 - **It has limits:** 12 seconds, 30 MB downloaded, 60 MB sent, 1,000 files and, on Linux, 1.5 GB of memory for each process. Pages made to go over them were left, and the next one was read. While it draws
   it takes 300 to 600 MB.

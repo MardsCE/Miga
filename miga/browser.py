@@ -66,16 +66,15 @@ FLAGS = [
     "--disable-features=WebRtcHideLocalIpsWithMdns,MediaRouter,InterestGroupStorage",
     "--disable-remote-fonts", "--js-flags=--max-old-space-size=512"]
 
-# A page can open the mail program of the user, with a message already written: Chrome lets it. In this profile, those addresses belong to a site that does not exist.
-NOWHERE = "https://miga.invalid/"
-PREFERENCES = {"custom_handlers": {"enabled": True, "registered_protocol_handlers": [
-    {"protocol": p, "url": f"{NOWHERE}%s", "title": "nobody", "default": True} for p in ("mailto", "news")]}}
+# A page can have Chrome open another program, as the one for mail with a message already written, but only one until somebody touches the window, and here
+# nobody does. So that one is spent before any page comes, on a program that does not exist.
+NOBODY = "miga-nobody:nothing"
 
 ENVIRONMENT = ("PATH", "LANG", "TZ", "TMPDIR", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
 # Chrome expects the pipe in these two descriptors, and Python cannot choose the number of those it hands over.
 LAUNCH = ("import os, sys, resource as r\n"
           "a, b, memory = map(int, sys.argv[1:4])\n"
-          "r.setrlimit(r.RLIMIT_DATA, (memory, memory))\n"
+          "if sys.platform == 'linux': r.setrlimit(r.RLIMIT_DATA, (memory, memory))\n"        # macOS counts what is reserved too, and it would not open
           "os.dup2(a, 3); os.dup2(b, 4); os.execv(sys.argv[4], sys.argv[4:])")
 
 # How it is, how much text it shows, and whether that text says that there is more to come.
@@ -134,7 +133,7 @@ def installed(setting="1"):
 class Chrome:
     """A running browser and the pipe to it. `on_event` receives what it tells without being asked."""
 
-    def __init__(self, program, on_event, loop):
+    def __init__(self, program, on_event, loop, errors=subprocess.DEVNULL):
         self.waiting, self.last, self.on_event, self.loop, self.commands = {}, 0, on_event, loop, queue.SimpleQueue()
         self.said, self.gone = 0, False         # what it has told of this page; whether it cannot be used any more
         for old in Path(tempfile.gettempdir()).glob("miga-browser-*"):       # of a Miga that died before it could delete it
@@ -142,8 +141,6 @@ class Chrome:
                 if time.time() - old.stat().st_mtime > 86400:
                     shutil.rmtree(old, ignore_errors=True)
         self.profile = tempfile.mkdtemp(prefix="miga-browser-")
-        Path(self.profile, "Default").mkdir()
-        Path(self.profile, "Default/Preferences").write_text(json.dumps(PREFERENCES))
         its_in, out = os.pipe()
         self.inp, its_out = os.pipe()
         flags = [*FLAGS, f"--user-data-dir={self.profile}"]
@@ -151,7 +148,7 @@ class Chrome:
         env = {k: v for k, v in os.environ.items() if k.upper() in ENVIRONMENT} | {"HOME": self.profile}
         if sys.platform == "linux":         # its temporary files too; on macOS the path of a socket in there could be too long
             env["TMPDIR"] = self.profile
-        quiet = {"env": env, **dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)}
+        quiet = {"env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": errors}
         try:
             if sys.platform == "win32":
                 import msvcrt
@@ -245,8 +242,8 @@ class Browser:
     `await ask(method, url, headers, body, allowance)` -> (status, [(name, value)], body). It spends the allowance as it downloads.
     Only what it says with a Trouble is told to the agent."""
 
-    def __init__(self, network, setting="1", rest=REST_S):
-        self.network, self.setting, self.rest = network, setting, rest
+    def __init__(self, network, setting="1", rest=REST_S, errors=subprocess.DEVNULL):
+        self.network, self.setting, self.rest, self.errors = network, setting, rest, errors
         self.turn, self.chrome, self.page, self.alarm = asyncio.Lock(), None, None, None
 
     async def draw(self, url):
@@ -282,10 +279,14 @@ class Browser:
 
     async def _start(self):
         program = installed(self.setting)
-        self.chrome = await asyncio.to_thread(Chrome, program, self._event, asyncio.get_running_loop())
+        self.chrome = await asyncio.to_thread(Chrome, program, self._event, asyncio.get_running_loop(), self.errors)
+        tell = self.chrome.tell
         try:
             async with asyncio.timeout(START_S):
-                self.agent = (await self.chrome.tell("Browser.getVersion"))["userAgent"]
+                self.agent = (await tell("Browser.getVersion"))["userAgent"]
+                target = (await tell("Target.createTarget", url="about:blank"))["targetId"]
+                await tell("Page.navigate", (await tell("Target.attachToTarget", targetId=target, flatten=True))["sessionId"], url=NOBODY)
+                await tell("Target.closeTarget", targetId=target)
         except BaseException as e:
             await self._stop()
             if not isinstance(e, (Trouble, TimeoutError)):
@@ -309,7 +310,7 @@ class Browser:
             page["session"] = session = (await tell("Target.attachToTarget", targetId=target, flatten=True))["sessionId"]
             self.page, self.chrome.said = page, 0
             tell("Browser.setDownloadBehavior", behavior="deny", browserContextId=context)
-            tell("Emulation.setUserAgentOverride", session, userAgent=f"{self.agent} {USER_AGENT}", acceptLanguage="en,es")
+            await tell("Emulation.setUserAgentOverride", session, userAgent=f"{self.agent} {USER_AGENT}", acceptLanguage="en,es")
             tell("Page.enable", session)            # to be told of its dialogs, which would stop everything
             await tell("Fetch.enable", session, patterns=[{"urlPattern": "*"}])
             gone = await tell("Page.navigate", session, url=url)
@@ -373,8 +374,6 @@ class Browser:
         try:
             if itself or (p["resourceType"] not in (*SKIP, "Document") and not STRANGERS.match(q["url"])):
                 why = "Failed"
-                if q["url"].startswith(NOWHERE):         # with this answer, the page stays where it is
-                    return await tell("Fetch.fulfillRequest", page["session"], requestId=p["requestId"], responseCode=204)
                 body = b"".join(base64.b64decode(e.get("bytes", "")) for e in q.get("postDataEntries", ()))
                 async with contextlib.nullcontext() if itself else page["slots"]:
                     page["allowance"].spend(0)
@@ -401,13 +400,18 @@ async def trial(setting):
         async def ask(*_):
             return 200, [("content-type", "text/html")], f"<div id=x></div><script>x.textContent = '{TRIAL}'</script>".encode()
         yield ask
-    browser = Browser(network, setting)
-    try:
-        page, _ = await browser.draw("https://trial.invalid/")
-        if page.count(TRIAL.strip()) < 2:           # once in its code, and once drawn
-            raise Trouble("it opened, but it did not draw a page")
-    finally:
-        await browser.close()
+    with tempfile.TemporaryFile() as errors:
+        browser = Browser(network, setting, errors=errors)
+        try:
+            page, _ = await browser.draw("https://trial.invalid/")
+            if page.count(TRIAL.strip()) < 2:           # once in its code, and once drawn
+                raise Trouble("it opened, but it did not draw a page")
+        except Trouble as e:
+            errors.seek(0)
+            said = [line for line in errors.read().decode(errors="replace").splitlines() if line.strip() and "WARNING" not in line]
+            raise Trouble(f"{e}. What it says: {said[-1].strip()[:300].rstrip('.')}" if said else str(e)) from None
+        finally:
+            await browser.close()
 
 
 def old(program):
