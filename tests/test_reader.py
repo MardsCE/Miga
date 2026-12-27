@@ -332,7 +332,7 @@ class Limits(Base):
 
     async def test_every_page_that_arrives_makes_the_wait_for_the_rest_shorter(self):
         async def read(there, *waits):
-            with mock.patch.object(r, "PATIENCE", [(0, w) for w in waits]):
+            with mock.patch.object(r, "BEGUN", 9), mock.patch.object(r, "PATIENCE", [(0, w) for w in waits]):
                 rd, _ = self.site(slow=set(range(there, 8)), delay=5)
                 await rd.workers.warm()
                 t = time.monotonic()
@@ -346,10 +346,29 @@ class Limits(Base):
                 took = await read(there, 1.2, .8, .4, .4, .1)
                 self.assertTrue(least <= took < least + .35 + reading, (took, reading))
 
+    async def test_with_two_pages_in_only_those_that_have_begun_to_arrive_are_waited_for(self):
+        class Slow(Body):
+            async def __aiter__(self):
+                await asyncio.sleep(.5)
+                yield self.data
+
+        async def answer(q):
+            n = int(q.url.host[1:].split(".")[0])
+            if n in silent:
+                await asyncio.sleep(5)
+            return httpx.Response(200, stream=(Slow if n in slow else Body)(PAGE.encode()), headers={"content-type": "text/html"})
+        for slow, silent, read, least in (((2, 3), (4, 5), 4, .5), ((), (2, 3, 4, 5), 2, r.QUIET_S), ((), (1, 2, 3, 4, 5), 1, 1)):
+            with self.subTest(read=read), mock.patch.object(r, "PATIENCE", ((0, 1), (0, 1), (0, 1), (0, 1), (0, 1))):
+                rd = self.reader(answer)
+                await rd.workers.warm()
+                t = time.monotonic()
+                self.assertEqual((await rd.add_passages("perceptron", self.results(6)))["read"], read)
+                self.assertTrue(least <= time.monotonic() - t < least + .35, time.monotonic() - t)
+
     async def test_the_wait_grows_with_what_the_first_pages_took(self):
         rd, _ = self.site(slow={0: .6, 1: .6, 2: .6, 3: 1, 4: 3})       # one a little later than the first three, and another much later
         await rd.workers.warm()
-        with mock.patch.object(r, "PATIENCE", ((9, 0), (9, 0), (1, 0), (1, 0))):
+        with mock.patch.object(r, "BEGUN", 9), mock.patch.object(r, "PATIENCE", ((9, 0), (9, 0), (1, 0), (1, 0))):
             info = await rd.add_passages("perceptron", self.results(5))
         self.assertEqual((info["read"], info["failed"]), (4, 1))
 

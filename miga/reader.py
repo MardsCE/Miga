@@ -62,6 +62,9 @@ SPARE = 3                   # a search downloads one page ahead for every 3 it w
 # How much longer a search waits for the rest once it has 1, 2, 3... pages: this many times what those took, and at least these seconds. The first ones
 # bring nearly everything: in 160 recorded searches the snippets had 59 answers; with one page there were 69, with two 74, and with all of them 76.
 PATIENCE = (1, .6), (1, .5), (.5, .25), (.25, .1), (0, .1)
+# With this many pages in, it also stops when nothing arrives for QUIET_S and none of the rest has begun to: a page takes most of its time to begin, and once it
+# has, it is nearly here.
+BEGUN, QUIET_S = 2, .05
 SEARCH_CHARS = 6000         # passages added to one search, all pages together, at most
 SEARCH_WEAK = 0.55          # the second half of it is only for those that score this share of the best one: a question with a clear answer gets a short one
 PAGE_CHARS, QUERY_CHARS = 12_000, 8000      # one read, from the top or only what matches a query
@@ -276,6 +279,7 @@ class Reader:
         self.browser = Browser(self._network, browser) if browser != "0" else None
         self.closed = {}                # host -> [how sure we are that it turns us away, from 0 to 4; until when searches skip it]
         self.counts = Counter()
+        self.answering = weakref.WeakSet()      # the tasks whose page has begun to arrive
 
     async def close(self):
         if self.browser:
@@ -455,6 +459,7 @@ class Reader:
             kind = re.sub(r"[^a-z0-9.+/-]", "", r.headers.get("content-type", "").split(";")[0].lower())[:80]
             if kind.split("/")[0] in ("image", "audio", "video", "font") or kind in ("application/zip", "application/gzip"):
                 raise Failure(f"unsupported content type {kind}")
+            self.answering.add(asyncio.current_task())
             limit, body = MAX_PDF if "pdf" in kind else MAX_HTML, bytearray()
             unzip = decoder(r.headers.get("content-encoding", "").strip().lower())
             try:
@@ -531,7 +536,10 @@ class Reader:
         for _ in range(pages + pages // SPARE):
             start()
         while running and len(read) < pages and (left := end - time.monotonic()) > 0:
-            done, _ = await asyncio.wait(running, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+            enough = sum(d["via"] != "cache" for _, d in read) >= BEGUN
+            done, _ = await asyncio.wait(running, timeout=min(left, QUIET_S) if enough else left, return_when=asyncio.FIRST_COMPLETED)
+            if enough and not done and self.answering.isdisjoint(running):
+                break
             for t in done:
                 r = running.pop(t)
                 if t.exception() is None and (d := t.result()) and not absent(d):
