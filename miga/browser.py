@@ -61,7 +61,7 @@ FLAGS = [
     "--deny-permission-prompts",
     # No network: it resolves no name, and what it tries on its own goes to a proxy that does not exist.
     "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=http://none.invalid:1", "--proxy-bypass-list=<-loopback>", "--disable-quic",
-    "--webrtc-ip-handling-policy=disable_non_proxied_udp", 
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
     # The first two made it speak to the local network by itself. The other, to ask for files as if they were the page.
     "--disable-features=WebRtcHideLocalIpsWithMdns,MediaRouter,InterestGroupStorage",
     "--disable-remote-fonts", "--js-flags=--max-old-space-size=512"]

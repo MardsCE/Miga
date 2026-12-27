@@ -400,7 +400,7 @@ it is not available in Docker, and Miga does not run it itself: the browser does
   from Reddit. A test tries to get out to the computer and its network in some twenty ways, WebRTC, WebSockets and names that change address among them, and none arrives. Images, video, fonts,
   frames, counters of visits and checks for humans are not downloaded. It cannot open your mail program either.
 - **Its name does not change address** while the page is open, so that it cannot be a site first and something in your house later.
-- **It has limits:** 12 seconds, 30 MB downloaded, 60 MB sent, 1,000 files and, on Linux and macOS, 1.5 GB of memory for each process. Pages made to go over them were left, and the next one was read. While it draws
+- **It has limits:** 12 seconds, 30 MB downloaded, 60 MB sent, 1,000 files and, on Linux, 1.5 GB of memory for each process. Pages made to go over them were left, and the next one was read. While it draws
   it takes 300 to 600 MB.
 - **It does not pretend to be a person.** It says that it is a program. A site that refuses programs refuses it too, and it does not solve checks for humans.
 - **What is left.** A page that knew of a hole in the browser could get out of it, as when you visit it yourself. Browsers close them every few weeks, so keep yours up to date:
