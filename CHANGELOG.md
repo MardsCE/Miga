@@ -1,6 +1,6 @@
 # Changes
 
-## 0.5.0 (not published yet)
+## 0.5.0 (26 December 2026)
 Lighter: a third less memory just started, and less processor for each page. **To update,** run again the command you installed it with.
 
 **Lighter**
