@@ -61,6 +61,7 @@ What it can do from a terminal. On Windows, write `~\.miga\bin\miga` instead:
 ~/.miga/bin/miga                      # is it working? Also at http://127.0.0.1:8890
 ~/.miga/bin/miga connect claude       # gives it to another agent
 ~/.miga/bin/miga disconnect claude    # takes it away, and puts back what that agent had
+~/.miga/bin/miga browser on           # reads the pages that need JavaScript too, with the browser you have
 ~/.miga/bin/miga uninstall            # disconnects them all and deletes everything
 ```
 
@@ -142,7 +143,8 @@ Do agents answer better with it? Not measured yet. How the test was done, its li
   stops](docs/how-it-works.md#if-a-page-takes-over-what-reads-it).
 - **Search engines can block you.** It scrapes them, with care, but they can change or refuse, and it may go against their terms of use:
   check them before using it in a product. When they fail, the agent is told so, not "0 results".
-- **It does not open** pages that need JavaScript or are protected by Cloudflare, and says so.
+- **Pages that need JavaScript** are read only if you ask for it: `miga browser on` draws them with the Chrome, Edge or Brave that you have, [apart from
+  yours](docs/how-it-works.md#pages-drawn-by-a-browser). Those protected by Cloudflare are not opened. It says so either way.
 - **Papers: open ones, mostly.** Many publishers turn programs away (Elsevier, IEEE, ACM, Science), and it says so. It does not look for a copy
   elsewhere. [Details](docs/how-it-works.md#papers)
 - **It requests nothing from Reddit,** whose `robots.txt` excludes programs. The snippets that search engines show do arrive. From X it

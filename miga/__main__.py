@@ -5,6 +5,7 @@
   miga disconnect NAME...   take it away, and put back what that agent had
   miga start | stop | restart
   miga log                  the last things it said
+  miga browser on | off     read the pages that need JavaScript too, with the Chrome, Edge or Brave of this computer. It is off until you ask
   miga uninstall            disconnect every agent and delete Miga
 
 For programs:
@@ -63,6 +64,9 @@ def main():
             case "stop": background.stop(); print(f"✓ Stopped. It starts again with: {home.typed()} start")
             case "restart": background.stop(); background.start(); status()
             case "log": print(background.told(50))
+            case "browser":
+                from .browser import switch
+                switch(*rest)
             case "agents" | "connect" | "disconnect":
                 from . import agents
                 sys.exit(agents.main(args, home.address()))

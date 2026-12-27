@@ -30,7 +30,7 @@ BIN, APP, SEARXNG, DATA, LOG = (HOME / name for name in ("bin", "app", "searxng"
 # As people write them, and as the service reads them. In the container, compose.yml does this.
 SETTINGS = {"MIGA_BIND": "LISTEN", "MIGA_PORT": "PORT", "MIGA_HOSTS": "HOSTS", "MIGA_ENGINES": "ENGINES", "MIGA_CACHE_HOURS": "CACHE_HOURS",
             "MIGA_ARCHIVE": "ARCHIVE", "MIGA_REDDIT": "REDDIT", "MIGA_CONTACT": "CONTACT",
-            "MIGA_SEARXNG_URL": "SEARXNG_URL"}
+            "MIGA_SEARXNG_URL": "SEARXNG_URL", "MIGA_BROWSER": "MIGA_BROWSER"}       # BROWSER alone already means something else in Linux
 
 
 # Asks a program of this computer. Many have a proxy set, in the system or in the terminal, which would look for it somewhere else.

@@ -100,6 +100,10 @@ trusted networks only. In Hermes the address goes in `MIGA_URL`, and in OpenClaw
 ## Settings
 None is needed. They go in `~/.miga/.env`, one per line, and count after `~/.miga/bin/miga restart`: [.env.example](../.env.example) has them all.
 
+**Pages that need JavaScript** are not read, and Miga says so. If you have Chrome, Edge or Brave, it can draw them with it: `~/.miga/bin/miga browser on`, and `off` to go back.
+It tries the browser first, and if it does not work it changes nothing. Another one of the same family goes with its path: `miga browser on PATH`; those from Snap and Flatpak do not
+work. [What it can touch](how-it-works.md#pages-drawn-by-a-browser).
+
 ## With Docker
 Miga also runs in containers, if you would rather keep it there: it takes more disk and memory, and `miga connect` is not included. The same command starts it and updates it:
 

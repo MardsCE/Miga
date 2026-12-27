@@ -11,7 +11,7 @@ import trafilatura
 from lxml import etree, html
 
 from . import declared, doubt, forum, lighter, papers        # noqa: F401
-from .doubt import DECLARED, FRAMED, MENUS
+from .doubt import DECLARED, FRAMED, MENUS, SHELL
 from .process import give_back
 
 MAX_TEXT = 500_000
@@ -24,7 +24,6 @@ LITTLE = 1500           # characters: with more text than this, an image or a PD
 PICTURE = "The content of this page seems to be an image, which is not read here: what comes first is only its title and its description."
 VISIBLE = 600           # characters of the whole page, menus included; twice that if it asks for JavaScript. No ordinary page with so much code had so few
 ASKS = re.compile(r"java ?script", re.I)
-SHELL = "Little text arrived, from a page with much code: its content may be missing, because it may need JavaScript, which is not run here."
 PREVIEW = "The site only shows part of this page without an account or a subscription."
 
 # Tables that lay out or navigate instead of holding data.
@@ -102,6 +101,8 @@ def _load(body):
     tree = trafilatura.load_html(body)
     if tree is None:
         return None
+    for e in tree.xpath("//template[@shadowrootmode]"):     # what a component shows, unlike other templates
+        e.tag = "div"
     hidden = {}
     for e in tree.xpath("//*[@hidden or @style]"):
         if e.tag not in ("html", "body", "script", "style") and (

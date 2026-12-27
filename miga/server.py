@@ -140,6 +140,8 @@ class Service:
                 for n, e in h["engines"].items()]
         if could := (self.reader.workers.protection() or {}).get("could"):
             rows += ["", f"  What parses pages could {', '.join(could)}. {here}/health says why."]
+        if self.reader.browser:
+            rows += ["", "  Pages that need JavaScript are drawn with the browser of this computer."]
         return PlainTextResponse("\n".join([
             f"Miga is running and {'can search' if h['ok'] else 'CANNOT search right now'}.", "", *rows, "",
             "Address for an agent that speaks...", f"  MCP         {here}/mcp", f"  SearXNG     {here}",

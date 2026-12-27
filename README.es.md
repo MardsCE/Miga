@@ -60,6 +60,7 @@ Lo que puede hacer desde una terminal. En Windows, escribe `~\.miga\bin\miga` en
 ~/.miga/bin/miga                      # ¿está funcionando? También en http://127.0.0.1:8890
 ~/.miga/bin/miga connect claude       # se la da a otro agente
 ~/.miga/bin/miga disconnect claude    # se la quita y le devuelve lo que tenía
+~/.miga/bin/miga browser on           # lee también las páginas que necesitan JavaScript, con el navegador que tengas
 ~/.miga/bin/miga uninstall            # la desconecta de todos y borra todo
 ```
 
@@ -141,7 +142,8 @@ y por eso perdió menos páginas buenas. Y 7 contra 11 es una diferencia pequeñ
   impide cada sistema](docs/how-it-works.md#if-a-page-takes-over-what-reads-it).
 - **Los buscadores pueden bloquearte.** Los consulta sin API, con cuidado, pero pueden cambiar o negarse, y puede ir contra sus condiciones de
   uso: revísalas antes de usarlo en un producto. Si fallan, el agente se entera; no recibe «0 resultados».
-- **No abre** páginas que necesitan JavaScript o protegidas por Cloudflare, y lo dice.
+- **Las páginas que necesitan JavaScript** solo las lee si se lo pides: `miga browser on` las dibuja con el Chrome, Edge o Brave que tengas, [aparte del
+  tuyo](docs/how-it-works.md#pages-drawn-by-a-browser) (en inglés). Las protegidas por Cloudflare no las abre. En los dos casos lo dice.
 - **Papers: sobre todo los abiertos.** Muchas editoriales no dejan entrar a programas (Elsevier, IEEE, ACM, Science), y lo dice. No busca una
   copia en otro sitio. [Detalles](docs/how-it-works.md#papers)
 - **No le pide nada a Reddit,** cuyo `robots.txt` excluye a los programas. Los fragmentos que muestran los buscadores sí llegan. De X lee, como

@@ -16,6 +16,7 @@ import weakref
 import zlib
 from collections import Counter
 from http import HTTPStatus
+from http.cookiejar import DefaultCookiePolicy
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
@@ -24,7 +25,8 @@ import httpx
 from h2.exceptions import H2Error
 
 from . import papers, social
-from .doubt import DECLARED, FRAMED, MENUS
+from .browser import LITTLE, MAX_HTML as MAX_DRAWN, Browser, Trouble
+from .doubt import DECLARED, FRAMED, MENUS, SHELL
 from .passages import best, cost, gist, repeats
 from .process import NotParsed, extract
 from .workers import MOST, Workers
@@ -34,6 +36,13 @@ CONTACT = os.environ.get("CONTACT", "").strip()
 USER_AGENT = f"agent-page-reader/0.1 (self-hosted{'; ' + CONTACT if CONTACT else ''})"
 # ARCHIVE=1 looks up blocked or missing pages in the Internet Archive. Off unless asked for: it tells a third party what is being read.
 ARCHIVE = os.environ.get("ARCHIVE", "0") == "1"
+
+# MIGA_BROWSER=1 opens with the Chrome, Edge or Brave of this machine the pages that are empty without JavaScript; instead of 1, the path of another one.
+BROWSER = os.environ.get("MIGA_BROWSER", "0").strip() or "0"
+UNDRAWN = (MENUS, DECLARED, SHELL)      # what a page is said to be when only a browser would get more of it
+ABSENT = tuple(re.split("[.,]", said)[0] for said in (MENUS, DECLARED))         # those whose text is not there at all, also after trying with a browser
+LITTLE_TEXT = "Little text arrived, so this may not be the whole page."
+APP_FILES = 5               # with a browser at hand, a page with this many scripts and little text is drawn too, though nothing else gives it away
 
 # Reddit's robots.txt excludes programs, so nothing is requested from it. REDDIT=1 is for the day that changes, and even then
 # its robots.txt is asked first, and one refusal switches it off again.
@@ -46,7 +55,7 @@ DOWNLOAD_S, EXTRACT_S = 10.0, 10.0
 MAX_HTML, MAX_PDF = 3_000_000, 25_000_000
 PER_SITE = 2
 ARCHIVED_TTL_S = 3600
-READER = 6                  # raise it when pages are read differently, so that those kept by an older version are read again
+READER = 7                  # raise it when pages are read differently, so that those kept by an older version are read again
 SPARE = 3                   # a search downloads one page ahead for every 3 it wants: the slowest one no longer decides how long it takes
 # How much longer a search waits for the rest once it has 1, 2, 3... pages: this many times what those took, and at least these seconds. The first ones
 # bring nearly everything: in 160 recorded searches the snippets had 59 answers; with one page there were 69, with two 74, and with all of them 76.
@@ -166,7 +175,8 @@ def normalize(url):
     # GitHub's file view is mostly interface; the raw file is what one wants to read.
     if m := re.fullmatch(r"/([^/]+/[^/]+)/blob/(.+)", u.path) if u.hostname == "github.com" else None:
         return f"https://raw.githubusercontent.com/{m[1]}/{m[2]}"
-    return u._replace(fragment="").geturl()
+    # In some pages drawn by JavaScript, what follows # says which one it is.
+    return u._replace(fragment=u.fragment if u.fragment.startswith(("/", "!")) else "").geturl()
 
 
 def decoder(encoding):
@@ -218,6 +228,11 @@ def caveats(d):
     return notes
 
 
+def absent(d):
+    """Whether what arrived is not what the page says: its menus, or what it declares about itself."""
+    return (d.get("doubt") or "").startswith(ABSENT)
+
+
 def in_content(d):
     """Puts in the `content` of each result what its page says and what to know about it: many programs read nothing else."""
     for i, r in enumerate(d["results"]):
@@ -227,17 +242,20 @@ def in_content(d):
 
 
 class Reader:
-    def __init__(self, cache, http=None, archive=ARCHIVE, workers=None, reddit=REDDIT):
+    def __init__(self, cache, http=None, archive=ARCHIVE, workers=None, reddit=REDDIT, browser=BROWSER):
         self.cache, self.http, self.archive, self.reddit = cache, http or client(), archive, reddit
         self.reddit_off = REDDIT_OFF
         self.http.event_hooks = {"request": [self._keep_out_of_reddit]}     # runs before every request, redirects included
         self.workers = Workers(workers or min(MOST, os.cpu_count() or 1))
         self.sites = weakref.WeakValueDictionary()
         self.turns = Turns(cache)
+        self.browser = Browser(self._network, browser) if browser != "0" else None
         self.closed = {}                # host -> [how sure we are that it turns us away, from 0 to 4; until when searches skip it]
         self.counts = Counter()
 
     async def close(self):
+        if self.browser:
+            await self.browser.close()
         await self.http.aclose()
         self.workers.close()
         self.cache.close()
@@ -250,7 +268,7 @@ class Reader:
             if host != social.REDDIT_HOST:
                 raise Failure("This address leads to Reddit, where only the full address of a post or community can be read")
 
-    async def page(self, url, archive=True, fresh=False, patience=PATIENCE_S):
+    async def page(self, url, archive=True, fresh=False, patience=PATIENCE_S, draw=True):
         """The whole page: {url, final_url, title, content, type, via, fetched_at, truncated, doubt}. Raises Failure."""
         url = normalize(url)
         if not self.reddit and social.is_reddit(urlsplit(url).hostname):
@@ -260,13 +278,15 @@ class Reader:
         except ValueError as e:
             raise Failure(str(e)) from None
         url = special.url if special else url
+        draw = draw and self.browser and not special
         if not fresh and (d := await asyncio.to_thread(self.cache.get, url)) and d.pop("reader", 0) == READER and (
-                archive or not d.get("archived")):
+                archive or not d.get("archived")) and not (d.pop("bare") and draw):
             return d | {"via": "cache"}
         try:
-            d = await (self._post(special, patience) if special else self._document(url))
+            d = await (self._post(special, patience) if special else self._drawn(url) if draw else self._document(url))
             if not special:
-                await self._knocked(url, d["doubt"] if d["doubt"] == DECLARED else None)
+                # A page that had to be drawn is one that searches, which do not draw, cannot read.
+                await self._knocked(url, DECLARED if d["via"] == "browser" or (d["doubt"] or "").startswith(ABSENT[1]) else None)
         except Failure as e:
             self.counts["failed"] += 1
             if not special:
@@ -280,10 +300,10 @@ class Reader:
                 why = "no archived copy" if "404" in str(e2) else f"archived copy also failed: {e2}"
                 raise Failure(f"{e} ({why})") from None
             date = re.search(r"/web/(\d{4})(\d\d)(\d\d)", d["final_url"])
-            d |= {"via": "archive", "archived": "-".join(date.groups()) if date else "unknown date", "live_error": str(e)}
+            d |= {"via": "archive", "archived": "-".join(date.groups()) if date else "unknown date", "live_error": str(e), "bare": False}
         self.counts[d["via"]] += 1
-        d["url"] = url
-        await asyncio.to_thread(self.cache.put, url, d | {"reader": READER}, ARCHIVED_TTL_S if d.get("archived") else None)
+        d["url"], bare = url, d.pop("bare")
+        await asyncio.to_thread(self.cache.put, url, d | {"reader": READER, "bare": bare}, ARCHIVED_TTL_S if d.get("archived") else None)
         return d
 
     async def _post(self, special, patience):
@@ -337,6 +357,31 @@ class Reader:
                 return pdf if pdf["type"] == "pdf" else d
         return d
 
+    async def _drawn(self, url):
+        """The document or, when what arrives needs JavaScript, the page as a browser draws it. When that does not help, what there was, and why."""
+        d = None
+        try:
+            d = await self._document(url)
+            if not d["bare"]:
+                return d
+        except Failure as e:
+            if not NEEDS_JS.search(str(e)):
+                raise
+            empty = e
+        try:
+            page, final = await self.browser.draw(url)
+            drawn = await self._understand(url, page.encode(), "text/html", final, len(page) >= MAX_DRAWN) | {"via": "browser", "bare": False}
+            if not absent(drawn) and (not d or absent(d) or len(drawn["content"]) > len(d["content"])):
+                if drawn["doubt"] == SHELL or not drawn["doubt"] and len(drawn["content"]) < LITTLE:
+                    drawn["doubt"] = LITTLE_TEXT
+                return drawn
+            why = "the same"
+        except (Trouble, Failure) as e:
+            why = str(e).replace(" without running JavaScript", "")
+        if not d:
+            raise Failure(f"{empty}. In a browser: {why}")
+        return d | {"bare": False, "doubt": f"{(d['doubt'] or LITTLE_TEXT).replace(', which is not run here', '')} In a browser: {why}."}
+
     async def _attempt(self, url, parse=None):
         try:
             return await self._try(url, parse)
@@ -359,11 +404,16 @@ class Reader:
                 raise Failure("too many redirects") from None
             except (httpx.HTTPError, httpx.InvalidURL) as e:
                 raise Failure(f"connection failed: {type(e).__name__}", archivable=True) from None
+        return await self._understand(url, body, kind, final, cut, parse)
+
+    async def _understand(self, url, body, kind, final, cut=False, parse=None):
         d = await self._extract(parse, body) if parse else await self._extract(extract, body, kind, final, cut)
         if d["type"] == "html" and not d["doubt"]:
             d["doubt"] = papers.after_doi(url, body, d["text"], final)
+        # `bare`: a browser may get more. Only for page().
+        bare = d["doubt"] in UNDRAWN or not d["doubt"] and d["type"] == "html" and len(d["text"]) < LITTLE and body.count(b"<script") >= APP_FILES
         return {"url": url, "final_url": final, "title": d["title"], "content": d["text"], "type": d["type"], "via": "http",
-                "fetched_at": int(time.time()), "truncated": d["truncated"] or bool(parse and cut), "doubt": d["doubt"]}
+                "fetched_at": int(time.time()), "truncated": d["truncated"] or bool(parse and cut), "doubt": d["doubt"], "bare": bare}
 
     async def _download(self, url):
         async with self.http.stream("GET", url) as r:
@@ -392,6 +442,24 @@ class Reader:
             if cut and "pdf" in kind:
                 raise Failure(f"PDF larger than {MAX_PDF // 1_000_000} MB")
             return bytes(body[:limit]), kind, str(r.url), cut       # the start of a huge HTML page is enough
+
+    @contextlib.asynccontextmanager
+    async def _network(self):
+        """What the browser has instead of a network: every file a page asks for is downloaded with the same rules as the pages. The cookies are its own."""
+        async with client() as http:
+            http.event_hooks = self.http.event_hooks
+            http.cookies.jar.set_policy(DefaultCookiePolicy(allowed_domains=[]))
+
+            async def ask(method, url, headers, body, limit):
+                headers = {k: v for k, v in headers.items() if k.lower() not in ("user-agent", "accept-encoding")}
+                async with http.stream(method, url, headers=headers, content=body, follow_redirects=False) as r:
+                    data, unzip = bytearray(), decoder(r.headers.get("content-encoding", "").strip().lower())
+                    async for chunk in r.aiter_raw():
+                        data += unzip.decompress(chunk, limit + 1 - len(data)) if unzip else chunk
+                        if len(data) > limit:
+                            raise Failure("the page downloads too much")
+                    return r.status_code, [(k, v) for k, v in r.headers.multi_items() if k not in ("content-encoding", "content-length", "transfer-encoding")], bytes(data)
+            yield ask
 
     async def _extract(self, fn, *args):
         try:
@@ -433,7 +501,7 @@ class Reader:
             done, _ = await asyncio.wait(running, timeout=left, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
                 r = running.pop(t)
-                if t.exception() is None and (d := t.result()) and d.get("doubt") not in (MENUS, DECLARED):
+                if t.exception() is None and (d := t.result()) and not absent(d):
                     read.append((r, d))
                 else:
                     failed += 1
@@ -487,9 +555,9 @@ class Reader:
             yield r
 
     async def _page_or_none(self, url):
-        """For searches: no archive, and no waiting for a turn."""
+        """For searches: no archive, no browser, and no waiting for a turn."""
         try:
-            return await self.page(url, archive=False, patience=0)
+            return await self.page(url, archive=False, patience=0, draw=False)
         except Failure:
             return None
 

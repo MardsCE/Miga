@@ -8,6 +8,7 @@ from collections import Counter
 MENUS = "Only menus or labels arrived. The content of this page probably needs JavaScript, which is not run here."
 DECLARED = ("The text of this page did not arrive, probably because it needs JavaScript, which is not run here. "
             "This is only what the page declares about itself in its code: a description, or a part of it.")
+SHELL = "Little text arrived, from a page with much code: its content may be missing, because it may need JavaScript, which is not run here."
 FRAMED = "This page only surrounds a PDF, whose text is not here. The PDF is at "        # and its address
 LONGEST = 2500          # characters; these pages are short, so anything longer is taken at its word
 NEEDS_JS = "a notice that it needs JavaScript"

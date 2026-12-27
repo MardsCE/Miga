@@ -32,6 +32,7 @@ ExecStart={command}
 Restart=on-failure
 RestartSec=2
 MemoryMax=3G
+OOMPolicy=continue
 UMask=0077
 
 [Install]

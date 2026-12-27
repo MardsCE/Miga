@@ -107,6 +107,8 @@ time, it wants two more requests to hand out its cookie.
 4. **Fall back**, only with `MIGA_ARCHIVE=1`, to the Internet Archive when a page is blocked or gone, and say so, with the date of
    the copy. It is off by default because it tells a third party what is being read. It takes several seconds, so it never
    happens while searching. URLs with a query string are never sent there, because they may carry private data.
+5. **Draw** (`browser.py`), only if you switch it on with `miga browser on`, the pages that arrive empty or nearly so because JavaScript makes them, with the Chrome, Edge or
+   Brave of the computer. It takes some 5 seconds, up to 12, so it never happens while searching. [How, and what it can touch](#pages-drawn-by-a-browser).
 
 A search that reads pages wants 6 of the first results and downloads 8 at once, so that one that fails or is slow already has a substitute. It does not wait
 for all of them, because the first ones bring nearly everything. In 160 recorded searches with a known answer, 100 of them single steps of a longer question:
@@ -200,7 +202,7 @@ On 522 real pages that were not used to write the rules, it refused or doubted 3
 about three bad pages still got through. [evals/trust.py](../evals/trust.py) compares this with other tools.
 
 ### When the text is not in the page
-JavaScript is not run here, so some pages arrive without what a visitor sees. What the same HTML has is used, and the answer always says what is missing:
+Unless you [switch the browser on](#pages-drawn-by-a-browser), JavaScript is not run, so some pages arrive without what a visitor sees. What the same HTML has is used, and the answer always says what is missing:
 
 - **The page declares what it is about** (`declared.py`): the description of a video, the text of a post. It is returned when nothing else that can be
   read arrived, with a warning that it is only that. It has to be about this page and not about the site: the page gives its own address, or its title shares
@@ -386,6 +388,24 @@ your permissions. So each process that parses gives up, before its first page, w
   same text with it and without it, byte by byte: real ones, in 28 encodings, encrypted, damaged and very long.
 
 `python -m evals.processes` tries it from inside on your computer, and `tests/test_jail.py` on the three systems.
+
+### Pages drawn by a browser
+Some pages come empty and a program inside them, in JavaScript, writes what a visitor sees. To read them, that program has to run, and nobody has vetted it. So it is off until you ask,
+it is not available in Docker, and Miga does not run it itself: the browser does, which is made for that.
+
+- **It is not your window.** It opens another process of the Chrome, Edge or Brave that you have, without a window, and with an empty profile that is deleted: it has none of your
+  sessions, passwords, history or extensions, and of your environment variables it gets only the few it needs to start. It keeps its sandbox. One page at a time, each one apart from the others, and it closes
+  after 30 seconds without use.
+- **It has no network.** Each file that the page asks for is requested from Miga, which downloads it with the same rules as any page: only public addresses, checked on the connection, and nothing
+  from Reddit. A test tries to get out to the computer and its network in some twenty ways, WebRTC, WebSockets and names that change address among them, and none arrives. Images, video, fonts,
+  frames, counters of visits and checks for humans are not downloaded.
+- **It has limits:** 12 seconds, 30 MB, 1,000 files and, on Linux and macOS, 1.5 GB of memory for each process. Pages made to go over them were left, and the next one was read. While it draws
+  it takes 300 to 600 MB.
+- **It does not pretend to be a person.** It says that it is a program. A site that refuses programs refuses it too, and it does not solve checks for humans.
+- **What is left.** A page that knew of a hole in the browser could get out of it, as when you visit it yourself. Browsers close them every few weeks, so keep yours up to date:
+  `miga browser` warns when it is more than 90 days old.
+
+If little text comes even so, the answer says that it may not be the whole page. [What it gets, with 80 pages](../evals/README.md#pages-that-need-javascript).
 
 **Privacy.** There are no accounts or keys, but searches are not anonymous: the search engines and the sites it reads see your
 IP address, like with a browser. Searches and pages stay on your disk until they expire; `~/.miga/bin/miga uninstall` deletes

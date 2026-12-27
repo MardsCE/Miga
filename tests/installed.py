@@ -190,6 +190,16 @@ def main():
         os.kill(first, signal.SIGTERM if WINDOWS else signal.SIGKILL)      # on Windows both are the same: it ends there and then
         check("killed, it comes back", until(lambda: answers() and listener() != first), log.read_text(errors="replace")[-1500:] if log.exists() else "")
 
+        r = subprocess.run([miga, "browser", "on"], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        if "no Chrome, Edge or Brave" in r.stderr:
+            print(f"::notice title={sys.platform}::no browser here to draw pages with", flush=True)
+        else:
+            check("it finds the browser of this computer and draws a page with it", r.returncode == 0 and answers(), r)
+            page = get("/read?url=https://docsify.js.org/%23/quickstart")
+            check("and so does the service", "could not be used" not in page and "without running JavaScript" not in page.split("In a browser")[0], page)
+            print(f"::notice title={sys.platform}::{r.stdout.strip()[:110]}; {len(page)} characters of a page with JavaScript", flush=True)
+            check("it is switched off again", subprocess.run([miga, "browser", "off"], env=env).returncode == 0 and "drawn with the browser" not in get("/"))
+
         lines = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
                  {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}]
         asked = "".join(json.dumps(x) + "\n" for x in lines)

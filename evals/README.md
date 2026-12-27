@@ -265,3 +265,28 @@ It is the short version of the comparison in [how-it-works.md](../docs/how-it-wo
 - [passages.json](passages.json) has our 83 questions, written before trying any way of choosing and meant to avoid the words of the page, so they
   are harder than usual. They show where each way breaks, not how often that happens in real use.
 - The answer arriving is not the agent answering well. That was not tested.
+
+### Pages that need JavaScript
+What [`miga browser on`](../docs/how-it-works.md#pages-drawn-by-a-browser) changes. 27 December 2026, with Chrome 138 on a desktop with Linux. Each page was read twice, without the browser
+and with it. A model (Qwen4-35B) said whether what the address is about had arrived, with nothing but the address and the text, and without knowing which way it was:
+
+| | 54 pages, without | with | 26 fresh pages, without | with |
+|---|---|---|---|---|
+| what the page is about | 7 | **34** | 6 | **17** |
+| an error that says why | 29 | 11 | 15 | 6 |
+| something else, with a warning | 12 | 6 | 2 | 0 |
+| something else, and no warning | 6 | 3 | 3 | 3 |
+
+What to know before quoting this:
+- **The pages are of the kind that needs a browser,** in English and Spanish. It is not what happens with any page: of [100 drawn at random](real_pages.json), it was opened for 14. In
+  none of them did less text arrive than before, in 7 it was at least twice as much, and it took from 3 to 17 seconds.
+- **The 54 had been used to adjust the rules.** The 26 fresh ones were written down before reading any, so theirs is the fairer figure, and they are few.
+- **Of the 17 errors that remain, 13 are of sites that refuse programs,** with a browser or without it. Miga does not insist.
+- A page that was drawn took 5 seconds, median, and one in ten more than 10, with the computer busy with other things. The browser took from 290 to 480 MB in five of them.
+- We chose the pages, and a model can be wrong when it judges. Every verdict is in [javascript_pages.json](javascript_pages.json).
+
+To repeat it, with the address of a model in `evals/.env`; what each site answers changes from day to day:
+```bash
+for part in 1 2 3 4; do uv run evals/javascript.py read $part/4; done
+uv run evals/javascript.py judge
+```
