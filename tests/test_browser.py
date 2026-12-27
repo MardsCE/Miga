@@ -47,21 +47,15 @@ async def gone(what):
     return False
 
 
-def mail_program(test, folder):
-    """One that only leaves word that it was opened: (whether it was, what to change in the environment)."""
-    word = folder / "opened"
+def mail_program(folder):
+    """(Whether the program for mail was opened, what to change in the environment.) On Windows without one, what opens is the window that asks which to use."""
     if sys.platform == "darwin":
         return lambda: not subprocess.run(["pgrep", "-x", "Mail"], capture_output=True).returncode, {}
     if sys.platform == "win32":
-        import winreg
-        key = r"Software\Classes\mailto"
-        winreg.SetValueEx(winreg.CreateKey(winreg.HKEY_CURRENT_USER, key), "URL Protocol", 0, winreg.REG_SZ, "")
-        winreg.SetValue(winreg.HKEY_CURRENT_USER, key + r"\shell\open\command", winreg.REG_SZ, f'cmd.exe /c echo opened> "{word}"')
-        test.addCleanup(subprocess.run, ["reg", "delete", "HKCU\\" + key, "/f"], capture_output=True)
-        return word.exists, {}
-    (program := folder / "xdg-open").write_text(f"#!/bin/sh\necho opened > '{word}'\n")
+        return lambda: "OpenWith.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout, {}
+    (program := folder / "xdg-open").write_text(f"#!/bin/sh\necho opened > '{folder}/opened'\n")
     program.chmod(0o755)
-    return word.exists, {"PATH": f"{folder}:{os.environ['PATH']}"}
+    return (folder / "opened").exists, {"PATH": f"{folder}:{os.environ['PATH']}"}
 
 
 class Drawn(Base):
@@ -204,7 +198,7 @@ class Hostile(Drawn):
     @unittest.skipUnless(sys.platform == "linux" or os.environ.get("GITHUB_ACTIONS"), "it would open the one of whoever tries this")
     async def test_it_does_not_open_the_mail_program(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-            opened, mail = mail_program(self, Path(d))
+            opened, mail = mail_program(Path(d))
             page = f"""<p>{TEXT}</p><iframe src="mailto:frame@bad.example"></iframe><a id=a href="mailto:link@bad.example">x</a>
                 <script>location = 'mailto:page@bad.example?body=text'; setTimeout(() => a.click(), 200)</script>"""
             with mock.patch.dict(os.environ, mail):
