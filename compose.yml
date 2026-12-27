@@ -90,7 +90,7 @@ services:
       options: {max-size: 5m, max-file: "2"}
 
   server:
-    image: ghcr.io/mardsce/miga:0.6.0
+    image: ghcr.io/mardsce/miga:0.6.1
     restart: unless-stopped
     depends_on:
       searxng: {condition: service_healthy}

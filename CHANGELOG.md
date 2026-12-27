@@ -1,5 +1,19 @@
 # Changes
 
+## 0.6.1 (not published yet)
+Searches work after the computer sleeps, and come back a little sooner. **To update,** run again the command you installed it with.
+
+**Corrected**
+- After the computer slept, or changed network, searches could take 11 to 23 seconds and bring nothing, one after another, because the connections to the engines were dead and Miga went on
+  using them. Now it opens new ones, and that first search takes as long as any other. It was so since 0.3.0. With Docker it can still happen.
+- With a busy disk and little memory to spare, a search after a minute of rest could come back without any page read: 5 of the 60 in our comparison with wigolo. Now it happens once at most,
+  and in exchange Miga keeps 45 MB for 15 minutes more on those computers. Not on Windows, where there is nothing to keep.
+
+**Faster**
+- A search that reads pages takes 1.5 seconds instead of 1.6, and 9 of 10 less than 1.9 instead of 2.1: with two pages in, it only waits for those that have begun to arrive. In 40 recorded
+  searches, three times each, the answers were the same.
+- The first search after some minutes without any takes 0.4 seconds less, because the connections to the engines are kept for 15 minutes instead of 2.
+
 ## 0.6.0 (27 December 2026)
 It can read the pages that need JavaScript, if you ask it to. **To update,** run again the command you installed it with.
 

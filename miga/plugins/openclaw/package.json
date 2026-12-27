@@ -1,6 +1,6 @@
 {
   "name": "miga",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Local web search and page reading for OpenClaw, no API keys",
   "license": "MIT",
   "type": "module",
