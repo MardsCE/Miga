@@ -30,7 +30,7 @@ In Hermes that "success" also keeps its own fallback from starting. It is the pr
 | **Miga** | | MIT | Yahoo, Yandex, DuckDuckGo, Brave through SearXNG | error with reasons | 1–45 s, one for each | HTML, PDF |
 
 **When another one suits you better**
-- You need pages that only work with JavaScript, or crawling: wigolo or OpenSERP. On 100 real pages wigolo lost 13 good ones and this one 15.
+- You need crawling, or pages that only work with JavaScript without switching anything on: wigolo or OpenSERP. Miga draws them [if you ask it to](how-it-works.md#pages-drawn-by-a-browser). On 100 real pages wigolo lost 13 good ones and this one 15.
 - You already run SearXNG and only want to connect it: mcp-searxng.
 - You want a Python library, not a service: ddgs.
 - You work mostly with papers: [arxiv-mcp-server](https://github.com/blazickjp/arxiv-mcp-server) keeps those of arXiv on disk and reads their
