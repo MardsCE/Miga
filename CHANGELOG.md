@@ -1,5 +1,18 @@
 # Changes
 
+## 0.6.0 (not published yet)
+It can read the pages that need JavaScript, if you ask it to. **To update,** run again the command you installed it with.
+
+**New**
+- `miga browser on`: the pages that come empty until their JavaScript runs are drawn with the Chrome, Edge or Brave that you already have. Of 80 pages of that kind, what they are about
+  arrived in 51 instead of 13. It is **off until you ask**, because it runs the code of the pages, it takes some 5 seconds for each one, up to 12, and 300 to 600 MB while it does. Searches do
+  not use it. Not available in Docker. [What it can touch, and what it cannot](docs/how-it-works.md#pages-drawn-by-a-browser).
+
+**Corrected**
+- An address whose page is named after the `#`, as in `example.com/#/guide`, is told apart from the rest of its site. All of them passed for the same page.
+- The text that a page keeps in its components (declarative shadow DOM) is read, also without a browser.
+- On Linux, if the system runs out of the memory that Miga is allowed, what is closed is the process that asked for too much, and not all of Miga.
+
 ## 0.5.0 (26 December 2026)
 Lighter: a third less memory just started, and less processor for each page. **To update,** run again the command you installed it with.
 
