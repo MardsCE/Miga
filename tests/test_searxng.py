@@ -1,6 +1,7 @@
 """SearXNG without Docker: it is downloaded whole or not at all, there is one at most, and it never outlives Miga.
 
 Nothing here needs the network. The last class starts the real one, if `python -m miga.searxng` has downloaded it, and cuts its way out."""
+import asyncio
 import contextlib
 import http.client
 import http.server
@@ -23,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
-from miga import __main__, home
+from miga import __main__, home, searxng_run
 from miga import searxng as x
 
 REAL = home.SEARXNG / x.COMMIT
@@ -363,6 +364,90 @@ class Running(Base):
         os.kill(pid, signal.SIGINT)
         time.sleep(.2)
         self.assertEqual(self.ask(s)["pid"], pid)
+
+
+@unittest.skipUnless(importlib.util.find_spec("curl_cffi"), "needs the extra `searxng`")
+class Connections(unittest.IsolatedAsyncioTestCase):
+    async def test_a_connection_that_the_engine_closed_is_not_a_failure_of_the_engine(self):
+        import h2.config
+        import h2.connection
+        import h2.events
+        from curl_cffi import AsyncSession, CurlHttpVersion, CurlOpt
+        from curl_cffi.requests.exceptions import ConnectionError as Gone
+        from curl_cffi.requests.exceptions import HTTPError, Timeout
+        closed = []
+
+        class Client(AsyncSession):             # as SearXNG has it
+            async def aclose(self): closed.append(self)
+        asked, hangs_up, silent, stays, rested, out = [], None, False, False, 0, ["192.0.2.7", None]
+
+        class Engine(asyncio.Protocol):         # it closes when nobody asks, as Yahoo does: without a word in HTTP/2
+            def connection_made(self, tr):
+                self.tr, self.h = tr, h2.connection.H2Connection(h2.config.H2Configuration(client_side=False))
+                self.h.initiate_connection()
+                tr.write(self.h.data_to_send())
+
+            def data_received(self, data):
+                for e in self.h.receive_data(data):
+                    if isinstance(e, h2.events.StreamEnded):
+                        asked.append(e.stream_id)
+                        if silent:
+                            return
+                        if hangs_up is not None:
+                            return asyncio.get_running_loop().call_later(hangs_up, self.tr.close)
+                        self.h.send_headers(e.stream_id, [(":status", "200")])
+                        self.h.send_data(e.stream_id, b"ok", end_stream=True)
+                        if not stays:
+                            asyncio.get_running_loop().call_later(.05, self.tr.close)
+                self.tr.write(self.h.data_to_send())
+        server = await asyncio.get_running_loop().create_server(Engine, "127.0.0.1", 0)
+        self.addCleanup(server.close)
+        place = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        with (mock.patch.multiple(AsyncSession, __init__=AsyncSession.__init__, request=AsyncSession.request),
+              mock.patch.multiple(searxng_run, slept=lambda: rested, way_out=lambda: out)):
+            searxng_run.keep_connections()
+            async with Client(http_version=CurlHttpVersion.V2_PRIOR_KNOWLEDGE, trust_env=False, curl_options={CurlOpt.MAXAGE_CONN: 7}) as s:
+                self.assertEqual((s.curl_options[CurlOpt.MAXAGE_CONN], s.curl_options[CurlOpt.TCP_KEEPALIVE]), (7, 1))      # what SearXNG asks for wins
+                for _ in range(3):
+                    self.assertEqual((await s.get(place, timeout=5)).text, "ok")
+                    await asyncio.sleep(.15)
+                self.assertEqual(len(asked), 3)
+                hangs_up = 0                        # but one that hangs up on a new connection is not asked twice
+                with self.assertRaises(HTTPError):
+                    await s.get(place, timeout=5)
+                self.assertEqual(len(asked), 4)
+                hangs_up, stays = None, True
+                await s.get(place, timeout=5)
+                hangs_up = .03                      # nor one that had the time to read the question, though the connection was an old one
+                with self.assertRaises(HTTPError):
+                    await s.get(place, timeout=5)
+                self.assertEqual(len(asked), 6)
+                hangs_up = None
+                await s.get(place, timeout=5)
+                self.assertFalse(closed)
+                silent = True                       # an old one where nothing comes back may be dead: SearXNG opens another client when this one is closed
+                with self.assertRaises(Timeout):
+                    await s.get(place, timeout=.2)
+                self.assertEqual((len(asked), len(closed)), (8, 1))
+                # After a sleep, or on another network, it is dead for sure: nothing is asked with it. SearXNG asks again with another client.
+                silent = False
+                for change in "slept", "moved":
+                    async with Client(http_version=CurlHttpVersion.V2_PRIOR_KNOWLEDGE, trust_env=False) as s:
+                        await s.get(place, timeout=5)
+                        rested += 1             # a second is not a sleep
+                        await s.get(place, timeout=5)
+                        before = len(asked)
+                        rested, out = (rested + 60, out) if change == "slept" else (rested, ["192.0.2.8", None])
+                        with self.assertRaises(Gone):
+                            await s.get(place, timeout=5)
+                        self.assertEqual(len(asked), before)
+
+    def test_the_clocks_and_the_addresses_of_this_system(self):
+        before, out = searxng_run.slept(), [*searxng_run.way_out()]
+        time.sleep(.3)
+        self.assertAlmostEqual(searxng_run.slept(), before, delta=.1)
+        self.assertGreater(before, -.1)
+        self.assertEqual((len(out), [*searxng_run.way_out()]), (2, out))
 
 
 class SomebodyElses(unittest.TestCase):

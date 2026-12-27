@@ -74,6 +74,13 @@ Miga, and with the same settings: `compose.yml` carries a copy of `miga/searxng.
   names and contents of those files must give the digest written in the code, and the folder appears whole or not at all.
 - **It opens when somebody may search**: at the first search, or when an agent connects. After 15 minutes without a search it closes. That saves
   60 MB, and up to 1% of a processor core that it spends doing nothing. Opening again takes about a second, and it keeps the cookies of the engines.
+- **Its connections last as long as it does.** The library that makes them forgot one after two minutes without use, and opening another took 0.42 s with Yandex and 0.22 s with Yahoo.
+  Now it is 15 minutes, with a small packet every 30 s, because many routers forget a connection where nothing passes. DuckDuckGo and Yahoo close theirs sooner, and Yahoo in a way that the
+  library only notices when it asks again. Then the question goes out once more, but only if it failed before it could have reached the engine: one that reads it and hangs up does not
+  get it twice.
+- **After a sleep, or on another network, it opens new ones.** The old ones may be dead, and nothing says so. Up to 0.6.0 every search waited for them in vain: in a virtual machine put to
+  sleep for 20 seconds, three in a row took 11, 19 and 23 s and brought nothing. Now each connection remembers how long the computer had slept, and its address, when it was
+  opened. If a router drops one without a word, the packets notice in some 45 s, and a search before that takes 7 s, once. In Docker SearXNG runs without this.
 - **There is one at most.** If it dies or stops answering, the same search opens another one. If that happens again, the waits grow: 4 s, 8 s... up to a minute.
 - **It never outlives Miga.** It holds one end of a pipe, and Miga the other. The system closes Miga's end however Miga ends, even if it is killed, and
   then SearXNG ends too. It is the same on Windows, macOS and Linux.
@@ -127,13 +134,18 @@ half a second; with three, half of that; with four, a quarter; with five, a tent
 is left out. Two other ideas were tried on the same recordings and dropped: downloading as soon as the first engine answers (0.06 s less, and
 1.8 downloads thrown away in each search), and stopping when a page has most of the query's words (faster, but it lost answers).
 
+With two pages in, it only waits for those that have begun to arrive (`BEGUN`): most of what a page takes is the time until it begins. The table is from before that. With 40 of
+those searches, three times each, the median went from 1.64 s to 1.46, and 9 of 10 from under 2.12 to under 1.88, with the same 27 answers. It reads somewhat fewer pages, 2.9 instead of 3.2; in all
+160, simulated, one of every 75 with the answer goes unread, but another one or the snippets had it.
+
 It skips video and social sites, and those that turned it away. A third of the pages fail, nearly always because the site refuses programs or needs JavaScript,
 and it does so every time: of 119 visits to a site that had refused, 118 were refused again. So searches leave such a site alone for 6 hours after the first
 refusal (after the second, if it only needs JavaScript), and for 24 if it is still closed afterwards; asking for one of its pages with `web_read` always tries.
 Pages are cached for up to 6 h (`fresh` skips the cache).
 
 The processes that parse pages are most of what the service weighs. When nobody has read anything for a minute they are closed, and they open again
-while the engines answer or the page downloads, so the wait is not noticed. On Linux, macOS and Windows alike, a page has 10 seconds and 768 MB (on a Mac, from
+while the engines answer or the page downloads, so the wait is not noticed. Where it was, because opening them once took over 1.5 s (a busy disk, and little memory to spare), the process that
+the others are copied from stays 15 minutes more, with some 45 MB: with the files out of memory, 9 of 24 openings took over 5 s, and from it none of 21 took over 0.05. Windows cannot copy them. On Linux, macOS and Windows alike, a page has 10 seconds and 768 MB (on a Mac, from
 macOS 12, and there it is not exact: with Apple silicon it got to 1 GB), one that hangs or breaks its process harms no other, and none of those processes is left behind if the service is killed.
 
 It does not consult `robots.txt`: it opens single pages that somebody asked for, it does not crawl.

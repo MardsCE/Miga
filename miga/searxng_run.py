@@ -9,11 +9,16 @@ import logging
 import os
 import secrets
 import signal
+import socket
 import sqlite3
 import sys
 import threading
+import time
 import types
 import warnings
+
+READ_S = .004       # an engine that is told something needs longer than this to answer
+SLEPT_S = 5
 
 
 class Disposable(sqlite3.Connection):
@@ -40,6 +45,65 @@ def read_ahead():
         with open(path, "rb", buffering=0) as f:
             while f.readinto(block):
                 pass
+
+
+def slept():
+    """Seconds that this computer has slept: what a clock that goes on meanwhile is ahead of one that stops. Nobody sets these, as they do with the time."""
+    if sys.platform == "win32":
+        import ctypes
+        kernel, awake = ctypes.windll.kernel32, ctypes.c_ulonglong()
+        kernel.GetTickCount64.restype = ctypes.c_ulonglong
+        kernel.QueryUnbiasedInterruptTime(ctypes.byref(awake))
+        return kernel.GetTickCount64() / 1e3 - awake.value / 1e7
+    goes_on, stops = (time.CLOCK_MONOTONIC_RAW, time.CLOCK_UPTIME_RAW) if sys.platform == "darwin" else (time.CLOCK_BOOTTIME, time.CLOCK_MONOTONIC)
+    return time.clock_gettime(goes_on) - time.clock_gettime(stops)
+
+
+def way_out():
+    """The addresses from which this computer would go out. Nothing is sent: the system only looks at its routes, for two addresses that are nobody's."""
+    for family, there in (socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1"):
+        try:
+            with socket.socket(family, socket.SOCK_DGRAM) as s:
+                s.connect((there, 9))
+                yield s.getsockname()[0]
+        except OSError:
+            yield None
+
+
+def keep_connections():
+    """A connection to an engine lasts as long as this process, instead of the two minutes of curl: opening another took 0.4 s with Yandex and 0.2 s with Yahoo.
+    Some servers close theirs sooner, and with HTTP/2 curl may notice only when it asks: then the question goes out again. After a sleep, or on another
+    network, they are dead and nothing says so: every search waited for them in vain. Then they are not used again."""
+    from curl_cffi import AsyncSession, CurlECode, CurlInfo, CurlOpt
+    from curl_cffi.requests.exceptions import ConnectionError, HTTPError, Timeout
+    start, ask = AsyncSession.__init__, AsyncSession.request
+
+    def lasting(self, **k):
+        start(self, **k)
+        # A small packet every 30 s: many routers forget a connection where nothing has passed for some minutes. With three in a row lost, 5 s apart, it is given up.
+        self.curl_options = {CurlOpt.MAXAGE_CONN: 900, CurlOpt.TCP_KEEPALIVE: 1, CurlOpt.TCP_KEEPIDLE: 30, CurlOpt.TCP_KEEPINTVL: 5, CurlOpt.TCP_KEEPCNT: 3, **self.curl_options}
+        self.curl_infos = [CurlInfo.NUM_CONNECTS]
+        self.since = slept(), [*way_out()]
+
+    async def request(self, *a, **k):
+        before, out = self.since
+        if slept() - before > SLEPT_S or [*way_out()] != out:
+            raise ConnectionError("this computer slept, or is on another network")      # SearXNG closes this client and asks with a new one
+        try:
+            return await ask(self, *a, **k)
+        except (HTTPError, Timeout) as e:
+            r = e.response
+            if r is None or r.infos.get(CurlInfo.NUM_CONNECTS) != 0 or r.status_code:      # it was not an old one, or the engine did answer
+                raise
+            if isinstance(e, Timeout):
+                await self.aclose()         # it may be dead, and curl would go on using it: SearXNG opens another client
+                raise
+            # An engine that hangs up on a question has read it, and must not get it twice: that takes a trip there and back. With a connection that was
+            # closed before, it fails without leaving this computer: in 0.3 ms, and 3.6 the longest of 150.
+            if e.code != CurlECode.HTTP2 or r.elapsed.total_seconds() > READ_S:
+                raise
+            return await ask(self, *a, **k)
+    AsyncSession.__init__, AsyncSession.request = lasting, request
 
 
 def only_with(key, app):
@@ -75,6 +139,7 @@ def main(folder):
     pretend("searx.version_frozen", VERSION_STRING=version, VERSION_TAG=version, DOCKER_TAG=version,
             GIT_URL="https://github.com/searxng/searxng", GIT_BRANCH="master")
     sqlite3.Connection = Disposable
+    keep_connections()
     logging.getLogger("searx.botdetection").setLevel(logging.CRITICAL)      # not in use, and it complains that nobody configured it
     logging.getLogger("werkzeug").setLevel(logging.ERROR)                   # it would write down every search
     sys.path.insert(0, folder)
