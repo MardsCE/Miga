@@ -1,6 +1,6 @@
 # Changes
 
-## 0.6.0 (not published yet)
+## 0.6.0 (27 December 2026)
 It can read the pages that need JavaScript, if you ask it to. **To update,** run again the command you installed it with.
 
 **New**
