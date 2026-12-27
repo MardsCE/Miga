@@ -12,6 +12,7 @@ import os
 import signal
 import sys
 import threading
+import time
 from multiprocessing import util
 from multiprocessing.connection import wait
 
@@ -19,6 +20,9 @@ from .jail import PROMISED
 from .process import OPEN_S, NotParsed, give_back, serve, take_along
 
 REST_S = 60
+# With a busy disk and little memory to spare, the system lets go of the files of the parsers in that minute, and reading them again took from 6 to 30 s: the search had
+# to do without its pages. So where opening took over SLOW_S once, the process that the others are copied from, some 45 MB, stays this long. From it, a copy takes no disk.
+KEPT_S, SLOW_S = 900, 1.5
 LONGEST_ANSWER = 16 << 20       # the longest text takes 6 MB
 PAGES = 40          # a huge document leaves its process bloated for good; replacing it after this many pages gives the memory back
 
@@ -96,7 +100,7 @@ class Workers:
         self.slots = [None] * n             # for each one, the task that opens its process
         self.free, self.turn = set(range(n)), asyncio.Semaphore(n)
         self.coming, self.rest, self.alarm, self.closed = 0, rest, None, False
-        self.odd, self.last, self.told = 0, None, None
+        self.odd, self.last, self.told, self.slow = 0, None, None, False
         take_along()
 
     async def run(self, fn, *args, timeout):
@@ -163,7 +167,9 @@ class Workers:
 
     def _ready(self, jailed):
         with self.door:
+            began = time.monotonic()
             process = Process(jailed)
+            self.slow |= COPIED and time.monotonic() - began > SLOW_S
         process.ready()
         if self.closed:         # meanwhile, so `close` did not see it
             process.end()
@@ -187,23 +193,25 @@ class Workers:
             self.alarm.cancel()
         self.alarm = asyncio.get_running_loop().call_later(self.rest, self._sleep)
 
-    def _sleep(self):
+    def _sleep(self, last=False):
         if self.coming or len(self.free) < len(self.slots):
             return              # whoever is working sets the alarm again when it finishes
-        closing = self._opened()
+        closing, loop = self._opened(), asyncio.get_running_loop()
         self.slots = [None if t and t.done() else t for t in self.slots]
-        asyncio.get_running_loop().run_in_executor(None, self._close, closing)
+        if keep := self.slow and not last:
+            self.alarm = loop.call_later(KEPT_S, self._sleep, True)
+        loop.run_in_executor(None, self._close, closing, keep)
 
     def _opened(self):
         return [t.result() for t in self.slots if t and t.done() and not t.cancelled() and not t.exception()]
 
-    def _close(self, processes):
+    def _close(self, processes, keep=False):
         with self.door:
             for p in processes:
                 p.end()
             # Python has no public way to stop the process the others are copied from, which weighs as much as they do. It only ends
             # after every copy, so with one left this would wait, and nothing could open meanwhile.
-            if COPIED and not multiprocessing.active_children():
+            if COPIED and not keep and not multiprocessing.active_children():
                 from multiprocessing import forkserver, resource_tracker
                 for helper in forkserver._forkserver, resource_tracker._resource_tracker:       # the second one, which looks after things not used here, comes with the first
                     with contextlib.suppress(FileNotFoundError):    # its socket, if the system deleted that folder; by then it has ended

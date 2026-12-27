@@ -338,10 +338,11 @@ class Weight(unittest.TestCase):
         # On its own, because the other tests leave readers open, and the process they are copied from waits for all of them.
         code = """if 1:
             import asyncio, sys
-            from miga.workers import Workers
+            from miga import workers
             from tests.processes import alive
+            workers.SLOW_S = 99
             async def main():
-                x = Workers(2, rest=.3)
+                x = workers.Workers(2, rest=.3)
                 await x.warm()
                 pids = [t.result().process.pid for t in x.slots]
                 if sys.platform != "win32":
@@ -352,3 +353,25 @@ class Weight(unittest.TestCase):
                 print(await x.run(abs, -7, timeout=10)); x.close()
             asyncio.run(main())"""
         self.assertEqual(subprocess.check_output([sys.executable, "-c", code], text=True, timeout=60).split(), ["True", "False", "7"])
+
+    @unittest.skipUnless(w.COPIED, "there is nothing to copy them from")
+    def test_where_opening_was_slow_what_they_are_copied_from_stays_longer(self):
+        code = """if 1:
+            import asyncio
+            from multiprocessing import forkserver
+            from miga import workers
+            from tests.processes import alive
+            workers.SLOW_S, workers.KEPT_S = 0, 3
+            async def closed(pid):
+                for _ in range(200):
+                    if not alive(pid): return True
+                    await asyncio.sleep(.05)
+            async def main():
+                x = workers.Workers(1, rest=.3)
+                for _ in range(2):
+                    pid, parent = await x.run(workers.os.getpid, timeout=30), forkserver._forkserver._forkserver_pid
+                    print(parent, await closed(pid), alive(parent))
+                print(await closed(parent)); x.close()
+            asyncio.run(main())"""
+        first, second, last = subprocess.check_output([sys.executable, "-c", code], text=True, timeout=60).splitlines()
+        self.assertEqual((first, first.split()[1:], last), (second, ["True", "True"], "True"))
