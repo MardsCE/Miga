@@ -26,7 +26,7 @@ Se llama Miga porque sigue el rastro hasta la página que pidió tu agente y, si
 </picture>
 
 ## Instalar
-No hace falta nada antes: ni Docker, ni Python, ni ser administrador. Descarga unos 120 MB, ocupa 220 MB de disco, todo en una carpeta (`~/.miga`), y unos 120 MB de
+No hace falta nada antes: ni Docker, ni Python, ni ser administrador. Descarga unos 120 MB, ocupa 220 MB de disco, todo en una carpeta (`~/.miga`), y unos 110 MB de
 memoria en reposo, o 45 si lleva un cuarto de hora sin buscar (en Linux: [comparado con otros](evals/README.md#memory-and-processor)).
 
 ### Que lo haga tu agente
@@ -89,36 +89,47 @@ Qué se probó y cómo, agentes en contenedores o en otra máquina, y qué cambi
   <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/weight-dark.es.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-narrow-dark.es.svg">
   <source media="(max-width: 640px)" srcset="docs/img/weight-narrow-light.es.svg">
-  <img alt="Las mismas 12 páginas y 4 búsquedas. Memoria al trabajar, en MB: Miga 270, wigolo 1,624, TinySearch 1,365. Memoria en reposo cinco minutos después: 149, 788, 967. Segundos de procesador para leer las 12 páginas: 6, 341, 65." src="docs/img/weight-light.es.svg">
+  <img alt="Las mismas 12 páginas y 4 búsquedas. Memoria al trabajar, en MB: Miga 237, wigolo 1,702, TinySearch 1,229. Memoria en reposo cinco minutos después: 104, 782, 896. Segundos de procesador para leer las 12 páginas: 6, 427, 62." src="docs/img/weight-light.es.svg">
 </picture>
 
-Lo de Miga incluye su SearXNG. Los otros hacen más con lo suyo: un modelo propio que compara textos y un navegador para las páginas que lo necesitan. Se midieron en contenedores, y
-Miga como se instala ahora, sin contenedor. Son de la 0.3.0: la 0.5.0 gasta menos ([todas las cifras](evals/README.md#memory-and-processor)).
+Lo de Miga incluye su SearXNG. Los otros hacen más con lo suyo: un modelo propio que compara textos y un navegador para las páginas que lo necesitan. De sus 4 búsquedas,
+TinySearch trajo texto en 1; los otros dos, en todas. Se midieron en contenedores, y
+Miga como se instala, sin contenedor. Son medianas de tres rondas del 27 de diciembre de 2026, con los tres a la vez en la misma computadora. [Todas las cifras](evals/README.md#memory-and-processor) (en inglés).
 
 ### Encontrar la respuesta
-Las mismas 30 preguntas de datos a Miga y a [wigolo](https://github.com/KnockOutEZ/wigolo), por MCP, el 23 de diciembre de 2026. Una miga llena es una pregunta cuya respuesta
-venía en el texto que devolvió:
+60 preguntas que nunca se habían usado para hacer Miga, hechas a ella y a [wigolo](https://github.com/KnockOutEZ/wigolo) la noche del 26 de diciembre de 2026, de dos maneras a cada una.
+Una miga llena es una pregunta que un modelo contestó bien solo con el texto que trajo la búsqueda. Otro modelo calificó las respuestas, sin saber de qué herramienta venían:
 
 <picture>
   <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/answers-dark.es.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/answers-narrow-dark.es.svg">
   <source media="(max-width: 640px)" srcset="docs/img/answers-narrow-light.es.svg">
-  <img alt="30 preguntas, una miga por cada una. Leyendo páginas, Miga trajo 25 respuestas sin búsquedas fallidas, en 1.8 segundos y 1,586 tokens; wigolo 20, con 5 fallidas, en 3.9 segundos y 3,222 tokens. Sin abrir páginas, Miga trajo 24 y ninguna fallida, en 0.9 segundos y 784 tokens; wigolo 17, con 5 fallidas, en 0.9 segundos y 1,785 tokens." src="docs/img/answers-light.es.svg">
+  <img alt="60 preguntas, una miga por cada una. Leyendo páginas, con Miga se contestaron bien 46 y no falló ninguna búsqueda, en 1.6 segundos y 1,502 tokens; con wigolo en su mejor modo 35, y fallaron 9 búsquedas, en 8.5 segundos y 4,140 tokens. Sin abrir páginas, con Miga 42 y ninguna fallida, en 0.8 segundos y 773 tokens; con wigolo como viene 37, y fallaron 10, en 0.9 segundos y 1,789 tokens." src="docs/img/answers-light.es.svg">
 </picture>
 
 <details>
 <summary>Lo mismo, en una tabla</summary>
 
-| | La respuesta venía en el texto | Búsquedas fallidas | Segundos (mediana) | Tokens (mediana) |
-|---|---|---|---|---|
-| **Miga**, leyendo hasta 6 páginas (como viene) | **25** | **0** | 1.8 | 1,586 |
-| wigolo, leyendo 3 páginas | 20 | 5 | 3.9 | 3,222 |
-| **Miga**, sin abrir páginas | 24 | **0** | **0.9** | **784** |
-| wigolo, sin abrir páginas (como viene) | 17 | 5 | **0.9** | 1,785 |
+| | Bien contestadas | Mal | «No lo sé» | Búsquedas fallidas | Segundos (mediana) | Tokens (mediana) |
+|---|---|---|---|---|---|---|
+| **Miga**, leyendo hasta 6 páginas (como viene) | **46** | 4 | 10 | **0** | 1.6 | 1,502 |
+| wigolo en su mejor modo: `deep`, leyendo 3 páginas | 35 | 3 | 22 | 9 | 8.5 | 4,140 |
+| **Miga**, sin abrir páginas | 42 | 4 | 14 | **0** | **0.8** | **773** |
+| wigolo, sin abrir páginas (como viene) | 37 | **1** | 22 | 10 | 0.9 | 1,789 |
+
+Una búsqueda fallida cuenta como «no lo sé»: el modelo recibió un error y nada más.
 </details>
 
-Es la última de cinco rondas, con preguntas nuevas cada vez. En la primera a Miga le fue peor, 19 respuestas contra 21 y 9 búsquedas fallidas, y lo que
-falló se corrigió. [Las cinco](evals/README.md#searching-against-wigolo) (en inglés).
+**Qué dice esto, y qué no:**
+- **La diferencia está en las búsquedas que fallan.** Miga tuvo la respuesta correcta de las 9 que le fallaron a wigolo en su mejor modo. En las otras 51 empatan: 37 y 35.
+- **Depende de la conexión.** En la nuestra, Bing casi siempre le contestó otra cosa a wigolo, que se quedó con DuckDuckGo. A Miga tampoco le sirvieron ni Yahoo ni Brave. En la tuya, a
+  cualquiera de las dos le puede ir mejor.
+- **Qué tan seguro es.** Por pura casualidad, una diferencia como 46 contra 35 saldría 3 veces de cada 100. Como 46 contra 37, wigolo como viene, 9 de cada 100. Y como 42 contra 37, una de
+  cada tres: esa no dice nada.
+- **Es una prueba pequeña, y es nuestra:** una noche, una computadora y preguntas en inglés sobre un solo dato. Cómo se decidiría quedó escrito antes de hacer la primera.
+- **wigolo hace más cosas:** abre un navegador cuando la página lo necesita, recorre sitios enteros y tiene diez herramientas. Aquí solo se le pidió buscar.
+
+[Cómo se hizo, y las cinco rondas anteriores](evals/README.md#searching-against-wigolo) (en inglés). En la primera de ellas a Miga le fue peor.
 
 ### Leer la página correcta
 <picture>
@@ -132,7 +143,7 @@ falló se corrigió. [Las cinco](evals/README.md#searching-against-wigolo) (en i
 saber quién había leído cada una. **No es la mejor en todo:** wigolo abre un navegador cuando hace falta
 y por eso perdió menos páginas buenas. Y 7 contra 11 es una diferencia pequeña, que puede ser casualidad.
 
-¿Los agentes responden mejor con ella? Aún no se ha medido. Cómo se hizo la prueba, sus límites y cada veredicto: [evals/README.md](evals/README.md).
+Si a los agentes que dan varios pasos les va mejor con ella, aún no se ha medido. Cómo se hizo la prueba, sus límites y cada veredicto: [evals/README.md](evals/README.md).
 
 ## Qué esperar
 - **Privado, no anónimo.** De tu máquina salen la consulta a buscadores públicos y la descarga de las páginas que lee. No se contacta con nadie

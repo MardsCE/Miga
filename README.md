@@ -27,7 +27,7 @@ bread at the end, it says so.
 </picture>
 
 ## Install
-Nothing is needed first: no Docker, no Python, no administrator. It downloads about 120 MB, takes 220 MB of disk, all in one folder (`~/.miga`), and about 120 MB of
+Nothing is needed first: no Docker, no Python, no administrator. It downloads about 120 MB, takes 220 MB of disk, all in one folder (`~/.miga`), and about 110 MB of
 memory at rest, or 45 after a quarter of an hour without searches (on Linux: [how that compares](evals/README.md#memory-and-processor)).
 
 ### Let your agent do it
@@ -90,36 +90,47 @@ What was tested and how, agents in containers or on other machines, and what con
   <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/weight-dark.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/weight-narrow-dark.svg">
   <source media="(max-width: 640px)" srcset="docs/img/weight-narrow-light.svg">
-  <img alt="The same 12 pages and 4 searches. Memory while working, in MB: Miga 270, wigolo 1,624, TinySearch 1,365. Memory at rest five minutes later: 149, 788, 967. Processor seconds to read the 12 pages: 6, 341, 65." src="docs/img/weight-light.svg">
+  <img alt="The same 12 pages and 4 searches. Memory while working, in MB: Miga 237, wigolo 1,702, TinySearch 1,229. Memory at rest five minutes later: 104, 782, 896. Processor seconds to read the 12 pages: 6, 427, 62." src="docs/img/weight-light.svg">
 </picture>
 
-Miga's figures include its SearXNG. The others do more with theirs: an embedding model of their own, and a browser for the pages that need one. They ran in containers, and Miga
-as it is installed now, without one. They are from 0.3.0: 0.5.0 takes less ([every figure](evals/README.md#memory-and-processor)).
+Miga's figures include its SearXNG. The others do more with theirs: an embedding model of their own, and a browser for the pages that need one. Of its 4 searches, TinySearch
+brought text in 1; the other two, in all. They ran in containers, and Miga
+as it is installed, without one. Medians of three rounds on 27 December 2026, all three at the same time on the same computer. [Every figure](evals/README.md#memory-and-processor).
 
 ### Finding the answer
-The same 30 factual questions to Miga and to [wigolo](https://github.com/KnockOutEZ/wigolo), over MCP, on 23 December 2026. A full crumb is a question whose answer was in the
-text that came back:
+60 questions that had never been used while writing Miga, asked to it and to [wigolo](https://github.com/KnockOutEZ/wigolo) on the night of 26 December 2026, two ways each. A full
+crumb is a question that a model answered right with nothing but the text that the search brought. Another model graded the answers, without knowing which tool was behind:
 
 <picture>
   <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/img/answers-dark.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/answers-narrow-dark.svg">
   <source media="(max-width: 640px)" srcset="docs/img/answers-narrow-light.svg">
-  <img alt="30 questions, a crumb for each. Reading pages, Miga brought 25 answers with no failed search, in 1.8 seconds and 1,586 tokens; wigolo 20, with 5 failed, in 3.9 seconds and 3,222 tokens. Without opening pages, Miga brought 24 with none failed, in 0.9 seconds and 784 tokens; wigolo 17, with 5 failed, in 0.9 seconds and 1,785 tokens." src="docs/img/answers-light.svg">
+  <img alt="60 questions, a crumb for each. Reading pages, with Miga 46 were answered right and no search failed, in 1.6 seconds and 1,502 tokens; with wigolo at its best 35, and 9 searches failed, in 8.5 seconds and 4,140 tokens. Without opening pages, with Miga 42 and none failed, in 0.8 seconds and 773 tokens; with wigolo as it comes 37, and 10 failed, in 0.9 seconds and 1,789 tokens." src="docs/img/answers-light.svg">
 </picture>
 
 <details>
 <summary>The same, in a table</summary>
 
-| | The answer was in the text | Failed searches | Seconds, median | Tokens, median |
-|---|---|---|---|---|
-| **Miga**, reading up to 6 pages (its default) | **25** | **0** | 1.8 | 1,586 |
-| wigolo, reading 3 pages | 20 | 5 | 3.9 | 3,222 |
-| **Miga**, without opening pages | 24 | **0** | **0.9** | **784** |
-| wigolo, without opening pages (its default) | 17 | 5 | **0.9** | 1,785 |
+| | Answered right | Wrong | "I don't know" | Failed searches | Seconds, median | Tokens, median |
+|---|---|---|---|---|---|---|
+| **Miga**, reading up to 6 pages (its default) | **46** | 4 | 10 | **0** | 1.6 | 1,502 |
+| wigolo at its best: `deep`, reading 3 pages | 35 | 3 | 22 | 9 | 8.5 | 4,140 |
+| **Miga**, without opening pages | 42 | 4 | 14 | **0** | **0.8** | **773** |
+| wigolo, without opening pages (its default) | 37 | **1** | 22 | 10 | 0.9 | 1,789 |
+
+A failed search counts as "I don't know": the model got an error and nothing else.
 </details>
 
-It is the last of five rounds, with new questions each time. In the first one Miga did worse, 19 answers against 21 and 9 failed searches, and what it got
-wrong was corrected. [All five](evals/README.md#searching-against-wigolo).
+**What this says, and what it does not:**
+- **The difference is in the searches that fail.** Miga had the right answer to the 9 that failed in wigolo at its best. In the other 51 they tie: 37 and 35.
+- **It depends on the connection.** On ours, Bing nearly always answered wigolo with something else, and it was left with DuckDuckGo. Neither Yahoo nor Brave was of any use to Miga. On
+  yours either may do better.
+- **How sure it is.** By chance alone, a difference like 46 against 35 would come up 3 times in 100. Like 46 against 37, wigolo as it comes, 9 in 100. And like 42 against 37, one in three:
+  that one says nothing.
+- **It is a small test, and it is ours:** one night, one computer, questions in English about a single fact. How to decide it was written down before asking the first one.
+- **wigolo does more:** it opens a browser when a page needs it, goes through whole sites and has ten tools. Here it was only asked to search.
+
+[How it was done, and the five rounds before it](evals/README.md#searching-against-wigolo). In the first of them Miga did worse.
 
 ### Reading the right page
 <picture>
@@ -133,7 +144,7 @@ wrong was corrected. [All five](evals/README.md#searching-against-wigolo).
 knowing which tool had read them. **It is not the best at everything:** wigolo opens a browser
 when it has to, so it lost fewer good pages. And 7 against 11 is a small difference, which could be chance.
 
-Do agents answer better with it? Not measured yet. How the test was done, its limits and every verdict: [evals/README.md](evals/README.md).
+Whether agents that take several steps do better with it has not been measured yet. How the test was done, its limits and every verdict: [evals/README.md](evals/README.md).
 
 ## What to expect
 - **Private, not anonymous.** What leaves your machine is the query to public search engines and the download of the pages it reads. Nothing

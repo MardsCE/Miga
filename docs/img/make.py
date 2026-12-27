@@ -42,10 +42,11 @@ SPANISH = {
     "Memory while working": "Memoria al trabajar", "MB, at its highest": "MB, en su punto más alto",
     "Memory at rest": "Memoria en reposo", "MB, five minutes later": "MB, cinco minutos después",
     "Processor to read 12 pages": "Procesador para leer 12 páginas", "seconds, all cores together": "segundos, sumando los núcleos",
-    "30 questions, 30 crumbs": "30 preguntas, 30 migas", "Brought the answer": "Trajo la respuesta", "Did not": "No la trajo", "Failed": "Falló", "Seconds and tokens: median": "Segundos y tokens: mediana",
-    "Reading pages": "Leyendo páginas", "Without opening pages": "Sin abrir páginas", "Answers": "Respuestas", "Seconds": "Segundos",
-    "Seconds, median": "Segundos, mediana", "Tokens, median": "Tokens, mediana", "of 30": "de 30", "up to 6 pages, its default": "hasta 6 páginas, como viene",
-    "3 pages, its maximum": "3 páginas, su máximo", "its default": "como viene", "when you ask for it": "cuando se lo pides",
+    "60 questions, 60 crumbs": "60 preguntas, 60 migas", "Answered right": "Contestó bien", "Did not": "No", "The search failed": "La búsqueda falló",
+    "Seconds and tokens: median": "Segundos y tokens: mediana",
+    "Reading pages": "Leyendo páginas", "Without opening pages": "Sin abrir páginas", "Right answers": "Bien contestadas", "Seconds": "Segundos",
+    "Seconds, median": "Segundos, mediana", "Tokens, median": "Tokens, mediana", "of 60": "de 60", "up to 6 pages, its default": "hasta 6 páginas, como viene",
+    "at its best: deep, 3 pages": "a fondo y con 3 páginas, lo más que da", "its default": "como viene", "when you ask for it": "cuando se lo pides",
 }
 # The name in Fredoka (SIL Open Font License, https://github.com/hafontia/Fredoka-One), as outlines: where each letter starts, and its shape. The i has no dot:
 # that is the first crumb.
@@ -279,19 +280,20 @@ def results(theme, narrow):
 
 
 def weight(theme, narrow):
-    bars(theme, "weight", narrow, "The same work, with less", ("12 pages and 4 searches, the same for all.", "Shorter is better."), (NAME, "wigolo 0.4.0", "TinySearch 0.7.6"),
-         (("Memory while working", "MB, at its highest", (270, 1624, 1365)), ("Memory at rest", "MB, five minutes later", (149, 788, 967)),
-          ("Processor to read 12 pages", "seconds, all cores together", (6, 341, 65))))
+    bars(theme, "weight", narrow, "The same work, with less", ("12 pages and 4 searches, the same for all.", "Shorter is better."), (f"{NAME} 0.5.0", "wigolo 0.4.0", "TinySearch 0.7.6"),
+         (("Memory while working", "MB, at its highest", (237, 1702, 1229)), ("Memory at rest", "MB, five minutes later", (104, 782, 896)),
+          ("Processor to read 12 pages", "seconds, all cores together", (6, 427, 62))))
 
 
 def answers(theme, narrow):
     """One crumb for each question."""
-    total = 30
-    groups = (("Reading pages", ((NAME, "up to 6 pages, its default", 25, 0, 1.8, 1586), ("wigolo 0.4.0", "3 pages, its maximum", 20, 5, 3.9, 3222))),
-              ("Without opening pages", ((NAME, "when you ask for it", 24, 0, .9, 784), ("wigolo 0.4.0", "its default", 17, 5, .9, 1785))))
-    title = f"{say('30 questions, 30 crumbs')}. " + ". ".join(f"{say(g)}: " + "; ".join(
-        f"{t}, {say('Answers').lower()} {found}, {say('Failed').lower()} {failed}, {say('Seconds').lower()} {sec}, tokens {tok:,}" for t, _, found, failed, sec, tok in rows) for g, rows in groups)
-    s = sheet(theme, narrow, 1014 if narrow else 570, title, "30 questions, 30 crumbs", ())
+    total, across = 60, 20
+    groups = (("Reading pages", ((f"{NAME} 0.5.0", "up to 6 pages, its default", 46, 0, 1.6, 1502), ("wigolo 0.4.0", "at its best: deep, 3 pages", 35, 9, 8.5, 4140))),
+              ("Without opening pages", ((f"{NAME} 0.5.0", "when you ask for it", 42, 0, .8, 773), ("wigolo 0.4.0", "its default", 37, 10, .9, 1789))))
+    slowest, longest = (max(r[k] for _, rows in groups for r in rows) for k in (4, 5))
+    title = f"{say('60 questions, 60 crumbs')}. " + ". ".join(f"{say(g)}: " + "; ".join(
+        f"{t}, {say('Right answers').lower()} {found}, {say('The search failed').lower()} {failed}, {say('Seconds').lower()} {sec}, tokens {tok:,}" for t, _, found, failed, sec, tok in rows) for g, rows in groups)
+    s = sheet(theme, narrow, 1014 if narrow else 570, title, "60 questions, 60 crumbs", ())
 
     def crumb(x, y, kind, seed, ours, r):
         if kind == "failed":
@@ -300,7 +302,7 @@ def answers(theme, narrow):
             s.crumb(x, y, r if kind == "found" else r - 1, seed, "accent" if ours else "context", kind != "found")
 
     x, y = (30, 74) if narrow else (49, 96)
-    for i, (kind, what) in enumerate((("found", "Brought the answer"), ("not", "Did not"), ("failed", "Failed"))):
+    for i, (kind, what) in enumerate((("found", "Answered right"), ("not", "Did not"), ("failed", "The search failed"))):
         crumb(x, y, kind, 40 + i, True, 7.5)
         s.text(x + 15, y + 5.5, what, 15 if narrow else 17, "soft")
         x += 15 + s.wide(what, 15 if narrow else 17) + (24 if narrow else 32)
@@ -310,7 +312,7 @@ def answers(theme, narrow):
         if narrow and g == 0:
             s.text(420, y + 26, "Seconds and tokens: median", 14, "soft", anchor="end")
         elif g == 0:
-            for x, what in ((688, "Answers"), (818, "Seconds, median"), (984, "Tokens, median")):
+            for x, what in ((688, "Right answers"), (818, "Seconds, median"), (984, "Tokens, median")):
                 s.text(x, y + 26, what, 15, "soft", 600)
         y += 42
         for i, (tool, how, found, failed, seconds, tokens) in enumerate(rows):
@@ -322,24 +324,24 @@ def answers(theme, narrow):
                 s.loaf(tx, y + 17, 22)
             s.text(tx + (31 if ours else 0), y + 35, tool, 19, weight=700)
             s.text(tx, y + 60, how, 15, "soft")
-            cx, cy, pitch = (x0 + 32, y + 84, 24) if narrow else (354, y + 27, 21)
+            cx, cy, pitch = (x0 + 28, y + 77, 18.2) if narrow else (354, y + 21, 15.8)
             for n in range(total):
                 kind = "found" if n < found else "failed" if n >= total - failed else "not"
-                crumb(cx + n % 15 * pitch, cy + n // 15 * (pitch + 1), kind, n + 60, ours, 8.4 if narrow else 7.6)
+                crumb(cx + n % across * pitch, cy + n // across * (pitch + 1.5), kind, n + 60, ours, 6.8 if narrow else 6.2)
             strong = 700 if ours else 400
             if narrow:
-                s.text(x0 + w0 - 20, y + 36, f"{found} {say('of 30')}", 21, weight=700 if ours else 400, anchor="end")
-                for k, (what, value, most, shown) in enumerate((("Seconds", seconds, 3.9, f"{seconds}"), ("Tokens", tokens, 3222, f"{tokens:,}"))):
+                s.text(x0 + w0 - 20, y + 36, f"{found} {say('of 60')}", 21, weight=700 if ours else 400, anchor="end")
+                for k, (what, value, most, shown) in enumerate((("Seconds", seconds, slowest, f"{seconds}"), ("Tokens", tokens, longest, f"{tokens:,}"))):
                     s.text(tx, y + 145 + k * 28, what, 15, "soft")
                     bar(s, tx + 84, y + 132 + k * 28, 210 * value / most, ours)
                     s.text(tx + 84 + 210 * value / most + 8, y + 145 + k * 28 + .5, shown, 16, weight=strong)
             else:
                 s.text(688, y + 49, str(found), 30, weight=strong)
-                s.text(728, y + 48, "of 30", 15, "soft")
-                bar(s, 818, y + 31, 100 * seconds / 3.9, ours)
-                s.text(818 + 100 * seconds / 3.9 + 8, y + 45, f"{seconds}", 17, weight=strong)
-                bar(s, 984, y + 31, 100 * tokens / 3222, ours)
-                s.text(984 + 100 * tokens / 3222 + 8, y + 45, f"{tokens:,}", 17, weight=strong)
+                s.text(728, y + 48, "of 60", 15, "soft")
+                bar(s, 818, y + 31, 100 * seconds / slowest, ours)
+                s.text(818 + 100 * seconds / slowest + 8, y + 45, f"{seconds}", 17, weight=strong)
+                bar(s, 984, y + 31, 100 * tokens / longest, ours)
+                s.text(984 + 100 * tokens / longest + 8, y + 45, f"{tokens:,}", 17, weight=strong)
             y += h + 8
         y += 6 if narrow else 4
     s.save("answers" + ("-narrow" if narrow else ""))
