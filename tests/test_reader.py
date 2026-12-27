@@ -58,8 +58,18 @@ class Network(Base):
         for a in ("8.8.8.8", "2606:4700::1111", "::ffff:8.8.8.8"):
             self.assertTrue(r.is_public(a), a)
         for a in ("127.0.0.1", "10.0.0.1", "192.168.1.1", "172.17.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::127.0.0.1",
-                  "fe80::1%eth0", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "224.0.0.1"):
+                  "fe80::1%eth0", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "224.0.0.1", "168.63.129.16", "fec0::1"):
             self.assertFalse(r.is_public(a), a)
+
+    async def test_ports_of_other_services_are_refused(self):
+        network = r.PublicNetwork(mock.AsyncMock(return_value=["8.8.8.8"]))
+        network.base = mock.AsyncMock()
+        for port in (22, 25, 6667):
+            with self.assertRaisesRegex(r.NotAllowed, "not for web pages"):
+                await network.connect_tcp("mail.example", port)
+        network.base.connect_tcp.assert_not_called()
+        await network.connect_tcp("web.example", 8080)
+        network.base.connect_tcp.assert_awaited_once()
 
     async def test_the_real_client_cannot_reach_the_local_network(self):
         # A real server on loopback: if the network backend stopped applying, this test would reach it.

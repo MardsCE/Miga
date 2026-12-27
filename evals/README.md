@@ -272,17 +272,18 @@ and with it. A model (Qwen4-35B) said whether what the address is about had arri
 
 | | 54 pages, without | with | 26 fresh pages, without | with |
 |---|---|---|---|---|
-| what the page is about | 7 | **34** | 6 | **17** |
-| an error that says why | 29 | 11 | 15 | 6 |
-| something else, with a warning | 12 | 6 | 2 | 0 |
-| something else, and no warning | 6 | 3 | 3 | 3 |
+| what the page is about | 7 | **35** | 8 | **16** |
+| an error that says why | 28 | 12 | 15 | 7 |
+| something else, with a warning | 13 | 5 | 2 | 0 |
+| something else, and no warning | 6 | 2 | 1 | 3 |
 
 What to know before quoting this:
 - **The pages are of the kind that needs a browser,** in English and Spanish. It is not what happens with any page: of [100 drawn at random](real_pages.json), it was opened for 14. In
   none of them did less text arrive than before, in 7 it was at least twice as much, and it took from 3 to 17 seconds.
 - **The 54 had been used to adjust the rules.** The 26 fresh ones were written down before reading any, so theirs is the fairer figure, and they are few.
-- **Of the 17 errors that remain, 13 are of sites that refuse programs,** with a browser or without it. Miga does not insist.
-- A page that was drawn took 5 seconds, median, and one in ten more than 10, with the computer busy with other things. The browser took from 290 to 480 MB in five of them.
+- **Of the 19 errors that remain, 12 are of sites that refuse programs,** with a browser or without it. Miga does not insist.
+- **It was done twice,** before and after correcting the browser, and both times what 51 of the 80 pages are about arrived. Not the same ones: a slow page may come one time and not the next.
+- A page that was drawn took 6 seconds, median, and one in ten 11 or more, with the computer busy with other things. The browser took from 290 to 480 MB in five of them.
 - We chose the pages, and a model can be wrong when it judges. Every verdict is in [javascript_pages.json](javascript_pages.json).
 
 To repeat it, with the address of a model in `evals/.env`; what each site answers changes from day to day:

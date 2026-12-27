@@ -5,12 +5,14 @@ It can read the pages that need JavaScript, if you ask it to. **To update,** run
 
 **New**
 - `miga browser on`: the pages that come empty until their JavaScript runs are drawn with the Chrome, Edge or Brave that you already have. Of 80 pages of that kind, what they are about
-  arrived in 51 instead of 13. It is **off until you ask**, because it runs the code of the pages, it takes some 5 seconds for each one, up to 12, and 300 to 600 MB while it does. Searches do
+  arrived in 51 instead of 15. It is **off until you ask**, because it runs the code of the pages, it takes some 6 seconds for each one, up to 12, and 300 to 600 MB while it does. Searches do
   not use it. Not available in Docker. [What it can touch, and what it cannot](docs/how-it-works.md#pages-drawn-by-a-browser).
 
 **Corrected**
 - An address whose page is named after the `#`, as in `example.com/#/guide`, is told apart from the rest of its site. All of them passed for the same page.
 - The text that a page keeps in its components (declarative shadow DOM) is read, also without a browser.
+- It does not connect to ports that are not for web pages, such as those of mail or SSH, like any browser, nor to the address from which Azure serves its machines.
+- A site whose name takes long to be found does not hold up other searches and pages.
 - On Linux, if the system runs out of the memory that Miga is allowed, what is closed is the process that asked for too much, and not all of Miga.
 
 ## 0.5.0 (26 December 2026)

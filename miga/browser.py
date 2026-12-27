@@ -36,6 +36,8 @@ LITTLE, ENOUGH = 1000, 200      # characters: with little text it may only be wa
 MAX_BYTES = 30_000_000  # what a page may download
 MAX_FILES = 1000        # and how many files: one made on purpose asked for 17,000 in six seconds
 MAX_HTML = 3_000_000
+AT_ONCE = 16            # files on their way
+MAX_SAID, MAX_SAID_PAGE = 20_000_000, 60_000_000        # what the browser may tell: a page can also send, and what it sends comes in there
 OLD_DAYS = 90           # browsers are corrected every few weeks
 MEMORY = 1536 << 20     # of each process, where the system can limit it
 SKIP = ("Image", "Media", "Font", "Ping")       # nothing of this is text
@@ -59,8 +61,15 @@ FLAGS = [
     "--deny-permission-prompts",
     # No network: it resolves no name, and what it tries on its own goes to a proxy that does not exist.
     "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=http://none.invalid:1", "--proxy-bypass-list=<-loopback>", "--disable-quic",
-    "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-features=WebRtcHideLocalIpsWithMdns",      # it announced itself in the local network
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp", 
+    # The first two made it speak to the local network by itself. The other, to ask for files as if they were the page.
+    "--disable-features=WebRtcHideLocalIpsWithMdns,MediaRouter,InterestGroupStorage",
     "--disable-remote-fonts", "--js-flags=--max-old-space-size=512"]
+
+# A page can open the mail program of the user, with a message already written: Chrome lets it. In this profile, those addresses belong to a site that does not exist.
+NOWHERE = "https://miga.invalid/"
+PREFERENCES = {"custom_handlers": {"enabled": True, "registered_protocol_handlers": [
+    {"protocol": p, "url": f"{NOWHERE}%s", "title": "nobody", "default": True} for p in ("mailto", "news")]}}
 
 ENVIRONMENT = ("PATH", "LANG", "TZ", "TMPDIR", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
 # Chrome expects the pipe in these two descriptors, and Python cannot choose the number of those it hands over.
@@ -69,25 +78,40 @@ LAUNCH = ("import os, sys, resource as r\n"
           "r.setrlimit(r.RLIMIT_DATA, (memory, memory))\n"
           "os.dup2(a, 3); os.dup2(b, 4); os.execv(sys.argv[4], sys.argv[4:])")
 
-# How it is, how much text it shows, whether that text says that there is more to come, and where it is.
+# How it is, how much text it shows, and whether that text says that there is more to come.
 STATE = r"""(() => {
     const text = document.body ? document.body.innerText.trim() : ""
-    return [document.readyState, text.length, /(^|[\n\t])(loading|please wait|cargando|chargement|загрузка|加载中|読み込み中)[\s.…]*([\n\t]|$)/i.test(text), location.href]
+    return [document.readyState, text.length, /(^|[\n\t])(loading|please wait|cargando|chargement|загрузка|加载中|読み込み中)[\s.…]*([\n\t]|$)/i.test(text)]
 })()"""
-# What it shows: without what is hidden, which only a browser knows, and with what its components keep to themselves (their shadow roots).
+# What it shows and where it is: without what is hidden, which only a browser knows, and with what its components keep to themselves (their shadow roots).
+# In a form, `e.remove` can be a field with that name.
 HTML = f"""(() => {{
+    const its = Element.prototype, shadow = Object.getOwnPropertyDescriptor(its, "shadowRoot").get
     const roots = [], hidden = [], see = where => where.querySelectorAll("*").forEach(e => {{
-        if (e.tagName != "SCRIPT" && getComputedStyle(e).display == "none") hidden.push(e)
-        else if (e.shadowRoot) roots.push(e.shadowRoot), see(e.shadowRoot)
+        const root = shadow.call(e)
+        if (!(e instanceof HTMLScriptElement) && getComputedStyle(e).display == "none") hidden.push(e)
+        else if (root) roots.push(root), see(root)
     }})
     see(document.body)
-    hidden.forEach(e => e.remove())         // afterwards: each one makes the next style be worked out again
-    return "<!DOCTYPE html><html>" + document.documentElement.getHTML({{shadowRoots: roots}}).replace(/<style[^]*?<[/]style>/g, "").slice(0, {MAX_HTML})
+    hidden.forEach(e => its.remove.call(e))         // afterwards: each one makes the next style be worked out again
+    return ["<!DOCTYPE html><html>" + document.documentElement.getHTML({{shadowRoots: roots}}).replace(/<style[^]*?<[/]style>/g, "").slice(0, {MAX_HTML}), location.href]
 }})()"""
 
 
 class Trouble(Exception):
-    """The browser could not bring the page; the message says why."""
+    """The browser could not bring the page; the message says why, and goes to the agent as is: never with words of the site."""
+
+
+class Allowance:
+    """What a page may still download, all its files together."""
+
+    def __init__(self):
+        self.left = MAX_BYTES
+
+    def spend(self, size):
+        self.left -= size
+        if self.left < 0:
+            raise Trouble("the page downloads too much")
 
 
 def installed(setting="1"):
@@ -112,11 +136,14 @@ class Chrome:
 
     def __init__(self, program, on_event, loop):
         self.waiting, self.last, self.on_event, self.loop, self.commands = {}, 0, on_event, loop, queue.SimpleQueue()
+        self.said, self.gone = 0, False         # what it has told of this page; whether it cannot be used any more
         for old in Path(tempfile.gettempdir()).glob("miga-browser-*"):       # of a Miga that died before it could delete it
             with contextlib.suppress(OSError):
                 if time.time() - old.stat().st_mtime > 86400:
                     shutil.rmtree(old, ignore_errors=True)
         self.profile = tempfile.mkdtemp(prefix="miga-browser-")
+        Path(self.profile, "Default").mkdir()
+        Path(self.profile, "Default/Preferences").write_text(json.dumps(PREFERENCES))
         its_in, out = os.pipe()
         self.inp, its_out = os.pipe()
         flags = [*FLAGS, f"--user-data-dir={self.profile}"]
@@ -150,7 +177,7 @@ class Chrome:
                     command = command[out.write(command):]
 
     def _listen(self):
-        buffer = bytearray()
+        buffer, why = bytearray(), "the browser closed"
         while True:
             try:
                 data = os.read(self.inp, 1 << 16)
@@ -159,13 +186,17 @@ class Chrome:
             if not data:
                 break
             buffer += data
+            self.said += len(data)
+            if len(buffer) > MAX_SAID or self.said > MAX_SAID_PAGE:
+                why = "the page sends too much"
+                break           # without its pipe, it closes
             if b"\0" in data:
                 *messages, buffer = buffer.split(b"\0")
                 for m in messages:
                     self.loop.call_soon_threadsafe(self._receive, json.loads(m))
         os.close(self.inp)
         with contextlib.suppress(RuntimeError):         # the loop may be closed by now
-            self.loop.call_soon_threadsafe(self.lost)
+            self.loop.call_soon_threadsafe(self.lost, why)
 
     def _receive(self, m):
         if (answer := self.waiting.pop(m.get("id"), None)) and not answer.done():
@@ -176,7 +207,8 @@ class Chrome:
         elif "method" in m:
             self.on_event(m)
 
-    def lost(self, why="the browser closed"):
+    def lost(self, why):
+        self.gone = True
         for answer in self.waiting.values():
             if not answer.done():
                 answer.set_exception(Trouble(why))
@@ -210,7 +242,8 @@ class Browser:
     """Opens a browser when a page needs it, one page at a time, and closes it when it is no longer used.
 
     `network` is a context manager for each page. It gives what the browser uses instead of a network:
-    `await ask(method, url, headers, body, limit)` -> (status, [(name, value)], body)."""
+    `await ask(method, url, headers, body, allowance)` -> (status, [(name, value)], body). It spends the allowance as it downloads.
+    Only what it says with a Trouble is told to the agent."""
 
     def __init__(self, network, setting="1", rest=REST_S):
         self.network, self.setting, self.rest = network, setting, rest
@@ -229,6 +262,8 @@ class Browser:
             if self.alarm:
                 self.alarm.cancel()
             try:
+                if self.chrome and self.chrome.gone:
+                    await self._stop()
                 if not self.chrome:
                     await self._start()
                 async with asyncio.timeout(PAGE_S), self.network() as ask:
@@ -237,7 +272,7 @@ class Browser:
                 await self._stop()          # a page that keeps its process busy would also hold up the next one
                 raise Trouble(f"it was not ready after {PAGE_S:.0f} s in the browser") from None
             except BaseException:
-                if self.chrome and self.chrome.process.poll() is not None:
+                if self.chrome and (self.chrome.gone or self.chrome.process.poll() is not None):
                     await self._stop()
                 raise
             finally:
@@ -251,8 +286,10 @@ class Browser:
         try:
             async with asyncio.timeout(START_S):
                 self.agent = (await self.chrome.tell("Browser.getVersion"))["userAgent"]
-        except (Trouble, TimeoutError):
+        except BaseException as e:
             await self._stop()
+            if not isinstance(e, (Trouble, TimeoutError)):
+                raise
             raise Trouble(f"{program} could not be used; MIGA_BROWSER can name another one, not from Snap or Flatpak") from None
 
     async def _stop(self):
@@ -265,12 +302,12 @@ class Browser:
             await self._stop()
 
     async def _draw(self, url, ask):
-        tell, page = self.chrome.tell, {"ask": ask, "left": MAX_BYTES, "files": MAX_FILES, "refused": None, "jobs": set(), "end": time.monotonic() + ENOUGH_S}
+        tell, page = self.chrome.tell, {"ask": ask, "allowance": Allowance(), "files": MAX_FILES, "slots": asyncio.Semaphore(AT_ONCE), "refused": None, "jobs": set(), "end": time.monotonic() + ENOUGH_S}
         context = (await tell("Target.createBrowserContext"))["browserContextId"]
         try:
             page["frame"] = target = (await tell("Target.createTarget", url="about:blank", browserContextId=context))["targetId"]
             page["session"] = session = (await tell("Target.attachToTarget", targetId=target, flatten=True))["sessionId"]
-            self.page = page
+            self.page, self.chrome.said = page, 0
             tell("Browser.setDownloadBehavior", behavior="deny", browserContextId=context)
             tell("Emulation.setUserAgentOverride", session, userAgent=f"{self.agent} {USER_AGENT}", acceptLanguage="en,es")
             tell("Page.enable", session)            # to be told of its dialogs, which would stop everything
@@ -289,7 +326,7 @@ class Browser:
         """Waits until the text stops growing, and takes the page."""
         changed, size = time.monotonic(), 0
         while True:
-            state, length, more, address = await self._ask(session, frame, STATE) or ("loading", 0, True, "")
+            state, length, more = await self._ask(session, frame, STATE) or ("loading", 0, True)
             now = time.monotonic()
             if length != size:
                 size, changed = length, now
@@ -297,8 +334,8 @@ class Browser:
                 raise Trouble(self.page["refused"])
             still = now - changed
             finished = state != "loading" and not more and (size >= LITTLE and still >= QUIET_S and not self.page["jobs"] or size >= ENOUGH and still >= STILL_S)
-            if (finished or now > self.page["end"]) and (html := await self._ask(session, frame, HTML)):
-                return html, address
+            if (finished or now > self.page["end"]) and (got := await self._ask(session, frame, HTML)):
+                return got
             await asyncio.sleep(POLL_S)
 
     async def _ask(self, session, frame, question):
@@ -334,18 +371,22 @@ class Browser:
         itself = p["resourceType"] == "Document" and p["frameId"] == page["frame"]
         why = "BlockedByClient"
         try:
-            if itself or (p["resourceType"] not in (*SKIP, "Document") and page["left"] > 0 and not STRANGERS.match(q["url"])):
+            if itself or (p["resourceType"] not in (*SKIP, "Document") and not STRANGERS.match(q["url"])):
                 why = "Failed"
+                if q["url"].startswith(NOWHERE):         # with this answer, the page stays where it is
+                    return await tell("Fetch.fulfillRequest", page["session"], requestId=p["requestId"], responseCode=204)
                 body = b"".join(base64.b64decode(e.get("bytes", "")) for e in q.get("postDataEntries", ()))
-                status, headers, body = await ask(q["method"], q["url"] + q.get("urlFragment", ""), q["headers"], body, page["left"])
-                page["left"] -= len(body)
-                if itself and not 200 <= status < 400:
-                    raise Trouble(f"HTTP {status} from origin, also to a browser")
-                return await tell("Fetch.fulfillRequest", page["session"], requestId=p["requestId"], responseCode=status,
-                                  responseHeaders=[{"name": k, "value": v} for k, v in headers], body=base64.b64encode(body).decode())
+                async with contextlib.nullcontext() if itself else page["slots"]:
+                    page["allowance"].spend(0)
+                    status, headers, body = await ask(q["method"], q["url"] + q.get("urlFragment", ""), q["headers"], body, page["allowance"])
+                    if itself and not 200 <= status < 400:
+                        raise Trouble(f"HTTP {status} from origin, also to a browser")
+                    body = await asyncio.to_thread(lambda: base64.b64encode(body).decode())
+                    return await tell("Fetch.fulfillRequest", page["session"], requestId=p["requestId"], responseCode=status,
+                                      responseHeaders=[{"name": k, "value": v} for k, v in headers], body=body)
         except Exception as e:          # whatever happens to a file is the page's problem
             if itself:
-                page["refused"] = str(e) or type(e).__name__
+                page["refused"] = str(e) if isinstance(e, Trouble) else type(e).__name__
         tell("Fetch.failRequest", page["session"], requestId=p["requestId"], errorReason=why)
 
 
@@ -362,7 +403,7 @@ async def trial(setting):
         yield ask
     browser = Browser(network, setting)
     try:
-        page, _ = await browser.draw("https://miga.invalid/")
+        page, _ = await browser.draw("https://trial.invalid/")
         if page.count(TRIAL.strip()) < 2:           # once in its code, and once drawn
             raise Trouble("it opened, but it did not draw a page")
     finally:

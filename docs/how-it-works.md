@@ -108,7 +108,7 @@ time, it wants two more requests to hand out its cookie.
    the copy. It is off by default because it tells a third party what is being read. It takes several seconds, so it never
    happens while searching. URLs with a query string are never sent there, because they may carry private data.
 5. **Draw** (`browser.py`), only if you switch it on with `miga browser on`, the pages that arrive empty or nearly so because JavaScript makes them, with the Chrome, Edge or
-   Brave of the computer. It takes some 5 seconds, up to 12, so it never happens while searching. [How, and what it can touch](#pages-drawn-by-a-browser).
+   Brave of the computer. It takes some 6 seconds, up to 12, so it never happens while searching. [How, and what it can touch](#pages-drawn-by-a-browser).
 
 A search that reads pages wants 6 of the first results and downloads 8 at once, so that one that fails or is slow already has a substitute. It does not wait
 for all of them, because the first ones bring nearly everything. In 160 recorded searches with a known answer, 100 of them single steps of a longer question:
@@ -398,8 +398,9 @@ it is not available in Docker, and Miga does not run it itself: the browser does
   after 30 seconds without use.
 - **It has no network.** Each file that the page asks for is requested from Miga, which downloads it with the same rules as any page: only public addresses, checked on the connection, and nothing
   from Reddit. A test tries to get out to the computer and its network in some twenty ways, WebRTC, WebSockets and names that change address among them, and none arrives. Images, video, fonts,
-  frames, counters of visits and checks for humans are not downloaded.
-- **It has limits:** 12 seconds, 30 MB, 1,000 files and, on Linux and macOS, 1.5 GB of memory for each process. Pages made to go over them were left, and the next one was read. While it draws
+  frames, counters of visits and checks for humans are not downloaded. It cannot open your mail program either.
+- **Its name does not change address** while the page is open, so that it cannot be a site first and something in your house later.
+- **It has limits:** 12 seconds, 30 MB downloaded, 60 MB sent, 1,000 files and, on Linux and macOS, 1.5 GB of memory for each process. Pages made to go over them were left, and the next one was read. While it draws
   it takes 300 to 600 MB.
 - **It does not pretend to be a person.** It says that it is a program. A site that refuses programs refuses it too, and it does not solve checks for humans.
 - **What is left.** A page that knew of a hole in the browser could get out of it, as when you visit it yourself. Browsers close them every few weeks, so keep yours up to date:

@@ -15,6 +15,7 @@ import time
 import weakref
 import zlib
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from http.cookiejar import DefaultCookiePolicy
 from urllib.parse import urlsplit
@@ -41,6 +42,7 @@ ARCHIVE = os.environ.get("ARCHIVE", "0") == "1"
 BROWSER = os.environ.get("MIGA_BROWSER", "0").strip() or "0"
 UNDRAWN = (MENUS, DECLARED, SHELL)      # what a page is said to be when only a browser would get more of it
 ABSENT = tuple(re.split("[.,]", said)[0] for said in (MENUS, DECLARED))         # those whose text is not there at all, also after trying with a browser
+MAX_ADDRESS = 4000
 LITTLE_TEXT = "Little text arrived, so this may not be the whole page."
 APP_FILES = 5               # with a browser at hand, a page with this many scripts and little text is drawn too, though nothing else gives it away
 
@@ -90,6 +92,14 @@ class NotAllowed(Failure):
 
 # ── Network ───────────────────────────────────────────────────────────────────
 
+# Neither is of this network, and both are of whoever lends the computer or the house: what serves the machines of Azure from inside, and private addresses of before 2004.
+INSIDE = (ipaddress.ip_network("168.63.129.16/32"), ipaddress.ip_network("fec0::/10"))
+# Ports of other services, which a page could speak to through us. Browsers refuse the same ones: fetch.spec.whatwg.org/#bad-port
+NOT_WEB = {0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139,
+           143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045,
+           4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080}
+# Asking for the address of a name can hold a thread for half a minute. In threads of their own, those of a page cannot stop the rest of Miga.
+NAMES, NAMES_DRAWN = (ThreadPoolExecutor(n, thread_name_prefix="names") for n in (16, 4))
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
 IPV4_COMPATIBLE = ipaddress.ip_network("::/96")
 
@@ -113,12 +123,12 @@ def is_public(address):
             inner = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
         if inner:
             return is_public(str(inner))
-    return ip.is_global and not ip.is_multicast
+    return ip.is_global and not ip.is_multicast and not any(ip in network for network in INSIDE)
 
 
-async def resolve(host, port):
+async def resolve(host, port, threads=NAMES):
     try:
-        info = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        info = await asyncio.get_running_loop().run_in_executor(threads, functools.partial(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM))
     except OSError:
         raise Failure(f"cannot resolve host {host}") from None
     return sorted({i[4][0] for i in info}, key=lambda a: ":" in a)     # IPv4 first
@@ -131,6 +141,8 @@ class PublicNetwork(httpcore.AsyncNetworkBackend):
         self.base, self.resolve = httpcore.AnyIOBackend(), resolve
 
     async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        if port in NOT_WEB:
+            raise NotAllowed(f"port {port} is not for web pages")
         addresses = await self.resolve(host, port)
         if not addresses or not all(is_public(a) for a in addresses):
             raise NotAllowed(f"{host} is not a public address")
@@ -148,11 +160,23 @@ class PublicNetwork(httpcore.AsyncNetworkBackend):
         await self.base.sleep(seconds)
 
 
-def client():
+class Remembered:
+    """The addresses of each name, for as long as a page is open: its own name cannot be of the site first, and of something in this house later."""
+
+    def __init__(self):
+        self.known = {}
+
+    async def __call__(self, host, port):
+        if host not in self.known:
+            self.known[host] = asyncio.ensure_future(resolve(host, port, NAMES_DRAWN))
+        return await asyncio.shield(self.known[host])
+
+
+def client(names=resolve):
     # HTTP/2 matters: Wikimedia answers 403 to this same client over HTTP/1.1.
     # Whoever reads a page of a site often wants another a few seconds later: over the same connection it takes a third less.
     t = httpx.AsyncHTTPTransport(http2=True, limits=httpx.Limits(max_connections=40, max_keepalive_connections=10, keepalive_expiry=60))
-    t._pool._network_backend = PublicNetwork()     # httpx does not expose it; test_reader checks it still takes effect
+    t._pool._network_backend = PublicNetwork(names)     # httpx does not expose it; test_reader checks it still takes effect
     return httpx.AsyncClient(
         transport=t, timeout=httpx.Timeout(DOWNLOAD_S, connect=5), follow_redirects=True, max_redirects=6, trust_env=False,
         headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8",
@@ -370,7 +394,7 @@ class Reader:
             empty = e
         try:
             page, final = await self.browser.draw(url)
-            drawn = await self._understand(url, page.encode(), "text/html", final, len(page) >= MAX_DRAWN) | {"via": "browser", "bare": False}
+            drawn = await self._understand(url, page.encode(errors="replace"), "text/html", final, len(page) >= MAX_DRAWN) | {"via": "browser", "bare": False}
             if not absent(drawn) and (not d or absent(d) or len(drawn["content"]) > len(d["content"])):
                 if drawn["doubt"] == SHELL or not drawn["doubt"] and len(drawn["content"]) < LITTLE:
                     drawn["doubt"] = LITTLE_TEXT
@@ -407,6 +431,8 @@ class Reader:
         return await self._understand(url, body, kind, final, cut, parse)
 
     async def _understand(self, url, body, kind, final, cut=False, parse=None):
+        if len(final) > MAX_ADDRESS or not final.startswith(("http://", "https://")):      # a page can write there whatever it wants
+            final = url
         d = await self._extract(parse, body) if parse else await self._extract(extract, body, kind, final, cut)
         if d["type"] == "html" and not d["doubt"]:
             d["doubt"] = papers.after_doi(url, body, d["text"], final)
@@ -446,18 +472,25 @@ class Reader:
     @contextlib.asynccontextmanager
     async def _network(self):
         """What the browser has instead of a network: every file a page asks for is downloaded with the same rules as the pages. The cookies are its own."""
-        async with client() as http:
+        async with client(Remembered()) as http:
             http.event_hooks = self.http.event_hooks
             http.cookies.jar.set_policy(DefaultCookiePolicy(allowed_domains=[]))
 
-            async def ask(method, url, headers, body, limit):
+            async def ask(method, url, headers, body, allowance):
+                try:
+                    return await get(method, url, headers, body, allowance)
+                except Failure as e:
+                    raise Trouble(str(e)) from None
+                except (httpx.HTTPError, httpx.InvalidURL) as e:        # its message can have words of the site
+                    raise Trouble(f"connection failed: {type(e).__name__}") from None
+
+            async def get(method, url, headers, body, allowance):
                 headers = {k: v for k, v in headers.items() if k.lower() not in ("user-agent", "accept-encoding")}
                 async with http.stream(method, url, headers=headers, content=body, follow_redirects=False) as r:
                     data, unzip = bytearray(), decoder(r.headers.get("content-encoding", "").strip().lower())
                     async for chunk in r.aiter_raw():
-                        data += unzip.decompress(chunk, limit + 1 - len(data)) if unzip else chunk
-                        if len(data) > limit:
-                            raise Failure("the page downloads too much")
+                        data += (chunk := unzip.decompress(chunk, max(1, allowance.left + 1)) if unzip else chunk)
+                        allowance.spend(len(chunk))
                     return r.status_code, [(k, v) for k, v in r.headers.multi_items() if k not in ("content-encoding", "content-length", "transfer-encoding")], bytes(data)
             yield ask
 
