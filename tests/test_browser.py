@@ -205,8 +205,9 @@ class Hostile(Drawn):
                 self.assertIn("Rosenblatt", (await self.draw(page))[0])
                 await asyncio.sleep(2)
                 self.assertFalse(opened())
-                with mock.patch.object(b, "NOBODY", "about:blank"):          # without that, it does: when it no longer does, all this can go
-                    await self.draw(page)
+                # Without that, it does: when it no longer does, all this can go. How long pages take with another program opening is not looked at.
+                with mock.patch.object(b, "NOBODY", "about:blank"), contextlib.suppress(b.Trouble):
+                    await self.with_browser().browser.draw("https://bad.example/")
                 self.assertTrue(await gone(lambda: not opened()), "it does not open even so")
 
     async def test_neither_half_a_character_nor_a_huge_address_break_the_answer(self):
