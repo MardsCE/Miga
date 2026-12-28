@@ -1,6 +1,6 @@
 # Changes
 
-## 0.6.1 (not published yet)
+## 0.6.1 (28 December 2026)
 Searches work after the computer sleeps, and come back a little sooner. **To update,** run again the command you installed it with.
 
 **Corrected**
