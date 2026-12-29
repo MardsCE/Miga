@@ -404,22 +404,26 @@ class Connections(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(server.close)
         place = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
         with (mock.patch.multiple(AsyncSession, __init__=AsyncSession.__init__, request=AsyncSession.request),
-              mock.patch.multiple(searxng_run, slept=lambda: rested, way_out=lambda: out)):
+              mock.patch.multiple(searxng_run, slept=lambda: rested, way_out=lambda: out, READ_S=.02)):         # a busy Mac took more than the 4 ms, 2 times of 800
             searxng_run.keep_connections()
             async with Client(http_version=CurlHttpVersion.V2_PRIOR_KNOWLEDGE, trust_env=False, curl_options={CurlOpt.MAXAGE_CONN: 7}) as s:
                 self.assertEqual((s.curl_options[CurlOpt.MAXAGE_CONN], s.curl_options[CurlOpt.TCP_KEEPALIVE]), (7, 1))      # what SearXNG asks for wins
                 for _ in range(3):
-                    self.assertEqual((await s.get(place, timeout=5)).text, "ok")
+                    try:
+                        got = await s.get(place, timeout=5)
+                    except Gone:                    # a Mac may hear it as a refusal: then it is SearXNG that asks again, with a new client
+                        got = await s.get(place, timeout=5)
+                    self.assertEqual(got.text, "ok")
                     await asyncio.sleep(.15)
                 self.assertEqual(len(asked), 3)
                 hangs_up = 0                        # but one that hangs up on a new connection is not asked twice
-                with self.assertRaises(HTTPError):
+                with self.assertRaises((HTTPError, Gone)):
                     await s.get(place, timeout=5)
                 self.assertEqual(len(asked), 4)
                 hangs_up, stays = None, True
                 await s.get(place, timeout=5)
                 hangs_up = .03                      # nor one that had the time to read the question, though the connection was an old one
-                with self.assertRaises(HTTPError):
+                with self.assertRaises((HTTPError, Gone)):
                     await s.get(place, timeout=5)
                 self.assertEqual(len(asked), 6)
                 hangs_up = None
