@@ -231,6 +231,17 @@ class Hostile(Drawn):
         self.assertTrue(await gone(lambda: not rd.browser.chrome.gone))
         self.assertEqual((await rd.page("https://app.example/", fresh=True))["via"], "browser")
 
+    async def test_a_browser_that_dies_between_two_questions_is_told_at_once(self):
+        self.pages["https://bad.example/"] = f"<p>{TEXT}</p><p>Loading...</p>"
+        rd, sleep = self.with_browser(), asyncio.sleep
+
+        async def dies(seconds):            # what waits between questions is this, and nothing else in there
+            rd.browser.chrome.process.kill()
+            self.assertTrue(await gone(lambda: not rd.browser.chrome.gone))
+            await sleep(seconds)
+        with mock.patch.object(b, "asyncio", mock.Mock(wraps=asyncio, sleep=dies)), self.assertRaisesRegex(b.Trouble, "^the browser closed$"):
+            await rd.browser.draw("https://bad.example/")
+
     async def test_a_name_keeps_its_address_while_the_page_is_open(self):
         looked = []
 

@@ -135,7 +135,7 @@ class Chrome:
 
     def __init__(self, program, on_event, loop, errors=subprocess.DEVNULL):
         self.waiting, self.last, self.on_event, self.loop, self.commands = {}, 0, on_event, loop, queue.SimpleQueue()
-        self.said, self.gone = 0, False         # what it has told of this page; whether it cannot be used any more
+        self.said, self.gone = 0, ""        # what it has told of this page; why it cannot be used any more
         for old in Path(tempfile.gettempdir()).glob("miga-browser-*"):       # of a Miga that died before it could delete it
             with contextlib.suppress(OSError):
                 if time.time() - old.stat().st_mtime > 86400:
@@ -205,17 +205,21 @@ class Chrome:
             self.on_event(m)
 
     def lost(self, why):
-        self.gone = True
+        self.gone = self.gone or why
         for answer in self.waiting.values():
             if not answer.done():
-                answer.set_exception(Trouble(why))
+                answer.set_exception(Trouble(self.gone))
         self.waiting.clear()
 
     def tell(self, method, session=None, **params):
         """Sends a command. What it returns can be awaited, or not."""
         self.last += 1
-        answer = self.waiting[self.last] = self.loop.create_future()
+        answer = self.loop.create_future()
         answer.add_done_callback(lambda a: a.cancelled() or a.exception())      # nobody has to look
+        if self.gone:           # it went between one question and the next: nobody would answer this one, and the page would wait for all its time
+            answer.set_exception(Trouble(self.gone))
+            return answer
+        self.waiting[self.last] = answer
         self.commands.put(json.dumps({"id": self.last, "method": method, "params": params} | ({"sessionId": session} if session else {})).encode() + b"\0")
         return answer
 

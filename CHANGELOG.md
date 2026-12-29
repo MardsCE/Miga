@@ -8,6 +8,7 @@ Searches work after the computer sleeps, and come back a little sooner. **To upd
   using them. Now it opens new ones, and that first search takes as long as any other. It was so since 0.3.0. With Docker it can still happen.
 - With a busy disk and little memory to spare, a search after a minute of rest could come back without any page read: 5 of the 60 in our comparison with wigolo. Now it happens once at most,
   and in exchange Miga keeps 45 MB for 15 minutes more on those computers. Not on Windows, where there is nothing to keep.
+- With `miga browser on`, if the browser closed in the middle of a page, Miga could take 12 seconds to say so, and give another reason. Now it tells at once, and why.
 
 **Faster**
 - A search that reads pages takes 1.5 seconds instead of 1.6, and 9 of 10 less than 1.9 instead of 2.1: with two pages in, it only waits for those that have begun to arrive. In 40 recorded
